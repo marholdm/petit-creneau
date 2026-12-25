@@ -30,12 +30,13 @@ npx vercel domains add creneau.marhold.fr
 
 | | Clavier | Souris et doigts |
 |---|---|---|
-| Volant | `←` `→` (ou `Q` `D`), `Maj` + flèche pour aller à fond, `C` pour le remettre droit | Tourner le volant, ou les boutons « À fond » et « Droit » |
-| Avancer, reculer | `↑` `↓` (ou `Z` `S`) : le levier suit | Levier P/R/N/D, puis la pédale verte |
+| Volant | `←` `→` (ou `Q` `D`, `A` `D` en QWERTY), `Maj` + flèche pour aller à fond, `C` pour le remettre droit | Tourner le volant, ou les boutons « À fond » et « Droit » |
+| Avancer, reculer | `↑` `↓` (ou `Z` `S`, `W` `S` en QWERTY) : le levier suit | Levier P/R/N/D, puis la pédale verte |
 | Frein | `Espace` | Pédale de frein |
 | Valider | `P` | Levier sur P |
 | Vue | `V` isométrique, dessus ou conducteur (avec rétros), `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
-| Aides au sol | `A` | Bouton en haut à droite |
+| Tête, vue conducteur | `A` `E` (`Q` `E` en QWERTY), elle reste où on la laisse ; `T` pour derrière ou devant | Glisser, bouton flèche pour derrière ou devant |
+| Aides au sol | `G` | Bouton en haut à droite |
 | Musique | `M` | Bouton note, à l'accueil et en jeu |
 
 À l'allure d'une manœuvre, le volant reste où on le laisse, et il peut tourner à l'arrêt. Au-delà de 7 km/h en marche avant, il revient tout seul au milieu. Pédale relâchée, la voiture s'arrête toute seule ; le réglage « Rampage » la fait avancer seule en D et en R, comme la vraie.

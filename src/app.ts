@@ -33,7 +33,7 @@ export class App {
   private senseAt = 0;
   private spin = 0; // rotation de caméra choisie à la main
   private freeAz = 0;
-  private back = false; // au volant, tête tournée vers l'arrière
+  private turning = false; // tête en train de tourner au clavier
   private toastAt = 0;
   private finishing = 0;
   private warnAt = 0;
@@ -184,7 +184,7 @@ export class App {
     sound.wake(); sound.click();
     this.session = new Session(goal, save.settings.tyres, this.world);
     const s = this.session;
-    this.finishing = 0; this.spin = 0; this.back = false; this.view.cabin.look = 0;
+    this.finishing = 0; this.spin = 0; this.view.cabin.look = 0;
     this.dash.reset('P', s.car.wheelMax);
     this.view.setStandee(null);
     if (this.view.mode === 'menu') this.view.mode = 'iso';
@@ -316,13 +316,20 @@ export class App {
   private quit(): void { delete this.ui.dataset.demo; const k = this.session.goal.kind; if (k === 'level') this.levels(); else if (k === 'lesson') this.lessons(); else this.home(); }
   toggleView(): void {
     const next = { iso: 'top', top: 'cabin', cabin: 'iso', menu: 'iso' } as const;
-    this.view.mode = next[this.view.mode]; this.spin = 0; this.back = false; this.view.cabin.look = 0; this.aim(); this.syncButtons(); this.layout();
-    if (this.view.mode === 'cabin') this.toast('Vue conducteur : glisse pour tourner la tête');
+    this.view.mode = next[this.view.mode]; this.spin = 0; this.view.cabin.look = 0; this.aim(); this.syncButtons(); this.layout();
+    if (this.view.mode === 'cabin') this.toast(matchMedia('(hover: hover)').matches ? `Tourne la tête avec ${this.dash.lookKey} et E, ou en glissant` : 'Glisse pour tourner la tête');
   }
-  /** Tourne la caméra ; au volant : regarde derrière, puis de nouveau devant. */
+  /** Tourne la caméra ; au volant : regarde derrière, ou revient devant si la tête est tournée. */
   private rotate(): void {
-    if (this.view.mode === 'cabin') { this.back = !this.back; this.view.cabin.look = this.back ? 2.75 : 0; return; }
+    if (this.view.mode === 'cabin') { const c = this.view.cabin; c.look = c.look ? 0 : 2.75; return; }
     this.spin += Math.PI / 4; this.aim();
+  }
+  /** La tête reste où on la laisse, sauf presque droite : elle se recale devant. */
+  private settle(): void { const c = this.view.cabin; if (Math.abs(c.look) < 0.12) c.look = 0; }
+  private turnHead(dt: number): void {
+    const d = this.view.mode === 'cabin' ? this.dash.look : 0, c = this.view.cabin;
+    if (d) c.look = clamp(c.look + d * dt * 1.5, -2.75, 2.75); else if (this.turning) this.settle();
+    this.turning = d !== 0;
   }
   private cycleAids(): void {
     // Tout, trajectoire seule, rien.
@@ -345,7 +352,7 @@ export class App {
     if (k === 'Escape') { if (this.screen === 'play') this.quit(); else if (this.screen !== 'home') this.home(); }
     if (this.screen !== 'play') return;
     if (k === 'v') this.toggleView();
-    else if (k === 'a') this.cycleAids();
+    else if (k === 'g') this.cycleAids();
     else if (k === 'm') this.toggleMusic();
     else if (k === 't') this.rotate();
     else if (k === 'Enter') { const b = this.bubble.querySelector<HTMLButtonElement>('.cta'); b?.click(); }
@@ -363,7 +370,7 @@ export class App {
       else if (pts.size === 1) { this.spin -= dx * 0.0055; this.aim(); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (gap) this.view.zoom = clamp(this.view.zoom * (d / gap), 0.45, 2.2); gap = d; }
     });
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); gap = 0; if (this.view.mode === 'cabin' && !pts.size) this.view.cabin.look = this.back ? 2.75 : 0; };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); gap = 0; if (this.view.mode === 'cabin' && !pts.size) this.settle(); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', (e) => { if (this.screen !== 'play') return; e.preventDefault(); this.view.zoom = clamp(this.view.zoom * Math.exp(-e.deltaY * 0.0014), 0.45, 2.2); }, { passive: false });
   }
@@ -406,7 +413,7 @@ export class App {
     let braking = false;
     if (this.screen === 'play' || this.screen === 'home' || this.screen === 'result') { s.live(dt); this.view.city.life = s.life; }
     if (this.screen === 'play') {
-      this.acc += dt;
+      this.acc += dt; this.turnHead(dt);
       const STEP = 1 / 120;
       while (this.acc >= STEP) { this.acc -= STEP; braking = this.simulate(STEP); if (this.screen !== 'play') break; }
       if (now > this.senseAt) { this.senseAt = now + 60; s.sense(); this.paintSenses(); }

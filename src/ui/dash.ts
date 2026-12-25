@@ -47,6 +47,8 @@ export class Dash {
   private gas: HTMLButtonElement;
   private brakePedal: HTMLButtonElement;
   private keys = new Set<string>();
+  /** Lettre de la touche en haut à gauche, selon le clavier. */
+  lookKey = 'A';
   private held = { gas: false, brake: false };
   private ramp = 0;
   private grab: { id: number; last: number } | null = null;
@@ -131,8 +133,12 @@ export class Dash {
 
   private key(e: KeyboardEvent, down: boolean): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const map: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'brake', q: 'left', d: 'right', z: 'up', s: 'down' };
-    const raw = e.key.length === 1 ? e.key.toLowerCase() : e.key, k = map[raw];
+    const map: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'brake' };
+    // Lettres repérées par leur place : ZQSD, A et E en AZERTY ; WASD, Q et E en QWERTY.
+    const place: Record<string, string> = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', KeyQ: 'lookL', KeyE: 'lookR' };
+    const raw = e.key.length === 1 ? e.key.toLowerCase() : e.key, k = map[raw] ?? place[e.code];
+    if (e.code === 'KeyQ' && /^[a-z]$/.test(raw)) this.lookKey = raw.toUpperCase();
+    if ((e.code === 'KeyA' && raw === 'a') || (e.code === 'KeyW' && raw === 'w')) this.lookKey = 'Q';
     if (!this.enabled) { if (down && raw === 'Escape') this.onKey('Escape'); return; }
     if (k) {
       e.preventDefault();
@@ -184,6 +190,8 @@ export class Dash {
     return i;
   }
   /** Vrai si on appuie sur une pédale pour rouler, même retenu par la monitrice. */
+  /** Tête : -1 vers la gauche, 1 vers la droite. */
+  get look(): number { return +this.keys.has('lookR') - +this.keys.has('lookL'); }
   get pushing(): boolean { return this.held.gas || this.keys.has('up') || this.keys.has('down'); }
 
   paint(car: Vehicle, glow: Glow, drive: { throttle: number; brake: number }): void {
