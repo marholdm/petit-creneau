@@ -74,7 +74,7 @@ await page.waitForTimeout(300); // redimensionner efface le canvas
 await play(page, 'creneau-droite', 3, 'iso', 0.1);
 await page.evaluate(() => {
   document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:0 auto 0 0;width:560px;box-sizing:border-box;padding:0 40px 0 60px;background:#4a44d4;color:#fff3df;display:grid;align-content:center;gap:28px;font:500 34px/1.25 'Fredoka Variable'">
-    <b style="font-size:132px;line-height:.84;font-weight:640;letter-spacing:-.025em;color:#e6f25c">Petit Créneau</b><span>Le jeu pour apprendre à se garer, aux vraies cotes.</span>
+    <b style="font-size:132px;line-height:.84;font-weight:640;letter-spacing:-.025em;color:#e6f25c">Petit Créneau</b><span style="text-wrap:balance">Le jeu pour apprendre à se garer</span>
     <i style="position:absolute;top:0;bottom:0;left:559px;width:30px;background:repeating-linear-gradient(to bottom,#4a44d4 0 52px,transparent 52px 90px)"></i></div>`);
 });
 await encode(page, 'public/og.jpg', 'image/jpeg', 0.86);

@@ -28,3 +28,4 @@ Jeu 3D pour apprendre à se garer (Three.js, TypeScript, Vite, sans framework ni
 - Le domaine est écrit en dur dans les pages HTML, `robots.txt` et `sitemap.xml`.
 - Les consignes des guides reprennent celles des leçons, validées par les tests. Si une leçon change, mettre à jour le guide et relancer `npm run shots`.
 - Icônes : modifier `public/favicon.svg`, puis `npm run icons`.
+- Image de partage : quand `og.jpg` change, augmenter le `?v=` dans les pages HTML, sinon les messageries gardent l'ancienne.
