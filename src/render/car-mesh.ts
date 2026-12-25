@@ -1,7 +1,7 @@
 import { BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Material } from 'three';
 import { PARKED, bodyOutline, roundedOutline, type CarSpec, type ParkedId } from '../core/car-spec.ts';
 import type { Poly } from '../core/geometry.ts';
-import { Cockpit } from './cabin.ts';
+import { Cockpit } from './cockpit.ts';
 import { ackermann } from '../core/vehicle.ts';
 import { at, ball, box, capsule, cyl, loft, merge, paint, type Station } from './geo.ts';
 import { C } from './palette.ts';
@@ -110,6 +110,17 @@ function plateTexture(text: string): CanvasTexture {
   return t;
 }
 
+/** Retire le dessus de la caisse entre la planche de bord et le hayon. */
+function opened(g: BufferGeometry): BufferGeometry {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), keep: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, up = n.getY(i) + n.getY(i + 1) + n.getY(i + 2);
+    if (!(up > 0.75 && x > -0.52 && x < 2)) keep.push(i, i + 1, i + 2);
+  }
+  const out = g.clone(); out.setIndex(keep);
+  return out;
+}
+
 export function playerShape(s: CarSpec): Shape {
   return {
     back: -s.rearOverhang, front: s.wheelbase + s.frontOverhang, height: s.height, outline: bodyOutline(s),
@@ -126,6 +137,8 @@ export class PlayerCar {
   readonly seat = new Group();
   readonly cockpit: Cockpit;
   private hatch!: Mesh;
+  private closed!: Mesh;
+  private open!: Mesh;
   private wheels: Group[] = [];
   private spin: Mesh[] = [];
   private paintMat: MeshPhysicalMaterial;
@@ -144,7 +157,10 @@ export class PlayerCar {
     const trimMesh = new Mesh(merge([...trim, ...face(s)]), env.trim);
     bodyMesh.castShadow = trimMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
-    this.bodyGroup.add(bodyMesh, trimMesh);
+    // Vue de l'intérieur : même caisse, ouverte au-dessus de l'habitacle.
+    const open = new Mesh(opened(bodyMesh.geometry), this.paintMat); open.receiveShadow = true; open.visible = false;
+    this.closed = bodyMesh; this.open = open;
+    this.bodyGroup.add(bodyMesh, open, trimMesh);
     const hw = halfWidth(s.outline, s.back + 0.2);
     for (const d of [-1, 1]) {
       const tail = new Mesh(ball(0.07, 0.15, 0.1, '#ffffff', 12), this.brakeMat); tail.position.set(s.back + 0.075, 0.82, d * (hw - 0.1));
@@ -176,7 +192,7 @@ export class PlayerCar {
     }
   }
   /** Vue de l'intérieur : l'habitacle remplace le conducteur et le toit ouvrant. */
-  inside(on: boolean): void { this.cockpit.group.visible = on; this.hatch.visible = !on; this.seat.visible = !on; }
+  inside(on: boolean): void { this.cockpit.group.visible = on; this.hatch.visible = this.closed.visible = !on; this.open.visible = on; this.seat.visible = !on; }
   setColor(hex: string): void { this.paintMat.color.set(hex); }
 
   /** steer : angle moyen des roues avant ; ds : distance parcourue depuis la dernière image. */

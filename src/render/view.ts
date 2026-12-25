@@ -17,7 +17,7 @@ import { Aids, Beacon, SlotMark, type AidFlags } from './overlays.ts';
 import { C } from './palette.ts';
 
 export interface Frame {
-  pose: Pose; steer: number; wheel: number; ds: number; gear: string; accel: number;
+  pose: Pose; steer: number; wheel: number; kmh: number; ds: number; gear: string; accel: number;
   braking: boolean; kerbs: boolean[]; aids: AidFlags; good: boolean;
 }
 export type Mode = 'iso' | 'top' | 'menu' | 'cabin';
@@ -226,7 +226,7 @@ export class View {
       this.haze.near = inside ? 45 : 1e6; this.haze.far = inside ? 125 : 2e6; this.scene.background = inside ? this.haze.color : new Color(C.sky);
       this.fresh = true;
     }
-    if (inside) { this.car.cockpit.turn(f.wheel); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
+    if (inside) { this.car.cockpit.set(f.wheel, f.kmh, f.gear); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
     this.city.update(this.focus, inside ? 88 : 46 / Math.min(1, this.z), t, this.joy);
   }
 

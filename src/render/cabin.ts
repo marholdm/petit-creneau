@@ -1,11 +1,9 @@
 import {
-  Group, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget,
-  type BufferGeometry, type Material, type WebGLRenderer,
+  Group, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget,
+  type WebGLRenderer,
 } from 'three';
 import type { CarSpec } from '../core/car-spec.ts';
 import { rad } from '../core/geometry.ts';
-import { at, box, capsule, cyl, merge, torus } from './geo.ts';
-import { C } from './palette.ts';
 
 /** Yeux du conducteur, repère de l'essieu arrière : assis à gauche, 1,22 m du sol. */
 const EYE = new Vector3(0.95, 1.22, -0.36);
@@ -17,45 +15,6 @@ const mirrors = (s: CarSpec): Mirror[] => [
   { pos: new Vector3(1.5, 1.36, 0), out: 0, down: 4, hfov: 44, aspect: 3.1 },
   { pos: new Vector3(1.72, 1.02, s.width / 2 + 0.11), out: 11, down: 9, hfov: 33, aspect: 1.2 },
 ];
-
-/** Habitacle : planche de bord, montants, sièges et volant qui tourne. */
-export class Cockpit {
-  readonly group = new Group();
-  private readonly wheel = new Group();
-  constructor(s: CarSpec, mat: Material) {
-    const g: BufferGeometry[] = [], dark = '#3a3580', mid = '#4d47a0', soft = '#6a64bd', H = s.height, w = s.width / 2;
-    const put = (q: BufferGeometry, x: number, y: number, z: number) => g.push(at(q, x, y, z));
-    /** Montant entre deux points. */
-    const bar = (a: [number, number, number], b: [number, number, number], r: number, color: string) => {
-      const A = new Vector3(...a), B = new Vector3(...b), d = B.clone().sub(A), q = capsule(r, d.length(), color, 8);
-      q.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()));
-      put(q, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    };
-    put(box(2.72, 0.04, w * 2 - 0.12, dark), 0.94, 0.995, 0);
-    put(box(0.5, 0.16, w * 2 - 0.16, mid, 0.07), 2.08, 0.94, 0);
-    put(box(0.26, 0.12, 0.46, dark, 0.05), 1.93, 1.0, -0.36);
-    put(box(0.05, 0.17, 0.3, dark, 0.02), 1.86, 0.99, 0.06); put(box(0.01, 0.13, 0.25, '#8fd8f2'), 1.832, 0.995, 0.06);
-    for (const d of [-1, 1]) {
-      bar([2.3, 0.98, d * (w - 0.12)], [1.5, H - 0.06, d * (w - 0.24)], 0.035, soft);
-      bar([1.5, H - 0.06, d * (w - 0.24)], [-0.1, H - 0.05, d * (w - 0.24)], 0.035, soft);
-      bar([0.62, 0.98, d * (w - 0.09)], [0.66, H - 0.06, d * (w - 0.23)], 0.045, soft);
-      bar([-0.42, 0.98, d * (w - 0.17)], [-0.08, H - 0.07, d * (w - 0.27)], 0.075, soft);
-      put(box(2.7, 0.07, 0.08, mid, 0.03), 0.9, 1.0, d * (w - 0.09));
-      put(box(0.13, 0.22, 0.27, mid, 0.05), -0.22, 1.05, d * 0.36);
-    }
-    put(box(0.13, 0.24, 0.27, mid, 0.05), 0.5, 1.12, 0.36); put(box(0.14, 0.2, 0.48, soft, 0.05), 0.52, 0.98, 0.36);
-    bar([1.5, H - 0.05, -(w - 0.24)], [1.5, H - 0.05, w - 0.24], 0.04, soft);
-    bar([-0.08, H - 0.06, -(w - 0.27)], [-0.08, H - 0.06, w - 0.27], 0.04, soft);
-    put(box(1.55, 0.03, w * 2 - 0.5, '#f3e6dc'), 0.7, H - 0.02, 0);
-    this.group.add(new Mesh(merge(g), mat));
-    const v: BufferGeometry[] = [torus(0.185, 0.017, C.ink), cyl(0.055, 0.055, 0.03, soft, 16).rotateX(Math.PI / 2), box(0.34, 0.035, 0.014, mid), at(box(0.04, 0.17, 0.014, mid), 0, -0.09, 0), at(box(0.05, 0.04, 0.045, C.lime, 0.01), 0, 0.185, 0)];
-    this.wheel.add(new Mesh(merge(v), mat));
-    const tilt = new Group(); tilt.position.set(1.52, 0.9, -0.36); tilt.rotation.set(0, -Math.PI / 2, 0); tilt.add(this.wheel); this.wheel.rotation.order = 'XYZ'; this.wheel.rotation.x = -0.42;
-    this.group.add(tilt);
-    this.group.visible = false;
-  }
-  turn(deg: number): void { this.wheel.rotation.z = -rad(deg); }
-}
 
 /** Caméra au volant et rétroviseurs. */
 export class Cabin {

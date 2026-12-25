@@ -452,7 +452,7 @@ export class App {
     const step = s.coach?.step ?? null, aids = { ...st.aids };
     if (s.goal.kind === 'lesson') { aids.path = aids.traces = true; if (s.goal.lesson.pivot) aids.pivot = true; }
     if (this.screen === 'home' || this.screen === 'settings') aids.path = aids.traces = aids.pivot = false;
-    const f: Frame = { pose: s.car.pose, steer: s.car.steer, wheel: s.car.wheelDeg, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside };
+    const f: Frame = { pose: s.car.pose, steer: s.car.steer, wheel: s.car.wheelDeg, kmh: s.car.speed * 3.6, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside };
     s.ds = 0;
     this.view.update(dt, f);
     if (this.screen === 'play') this.dash.paint(s.car, this.glow(step), this.dash.input);
