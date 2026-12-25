@@ -23,8 +23,8 @@ async function boot(): Promise<void> {
     // Le titre et la présentation restent : c'est aussi ce que voit un robot sans WebGL.
     ui.replaceChildren();
     loader.querySelector('.street')?.remove();
-    loader.insertAdjacentHTML('beforeend', `<p role="alert">Le jeu a besoin de la 3D (WebGL), qui n'est pas disponible ici. Active l'accélération matérielle dans les réglages du navigateur, ou essaie un autre navigateur.</p>
-      <p>En attendant, les guides : <a href="./faire-un-creneau">faire un créneau</a>, <a href="./se-garer-en-bataille">se garer en bataille</a>, <a href="./se-garer-en-epi">se garer en épi</a>.</p>`);
+    document.documentElement.classList.remove('js');
+    loader.querySelector('#about')!.insertAdjacentHTML('beforebegin', `<p class="need" role="alert">Le jeu a besoin de la 3D (WebGL), qui n'est pas disponible ici. Active l'accélération matérielle dans les réglages du navigateur, ou essaie un autre navigateur.</p>`);
   }
 }
 void boot();

@@ -46,6 +46,8 @@
         ]
       }
     </script>
+    <!-- La présentation (#about) se lit sans JavaScript ; avec, elle est masquée avant le premier affichage. -->
+    <script>document.documentElement.classList.add('js');</script>
     <!-- Écran de chargement : tout est ici, pour s'afficher avant le reste. -->
     <style>
       html, body { margin: 0; background: #4a44d4; }
@@ -54,6 +56,13 @@
       #boot h1 { margin: 0; font-size: clamp(46px, 11vw, 84px); line-height: .9; font-weight: 640; letter-spacing: -.025em; color: #e6f25c; }
       #boot p { margin: 0; text-wrap: balance; max-width: 32ch; padding: 0 20px; box-sizing: border-box; }
       #boot a { color: inherit; text-underline-offset: 4px; }
+      #boot .need { padding: 14px 20px; border-radius: 16px; background: #fff3df; color: #27235f; font-weight: 560; }
+      .js #about { display: none; }
+      #about { max-width: 640px; padding: 0 20px; box-sizing: border-box; text-align: left; line-height: 1.5; }
+      #about h2 { margin: 28px 0 8px; font-size: 25px; line-height: 1.15; font-weight: 600; color: #e6f25c; }
+      #about p { max-width: none; margin: 0 0 12px; padding: 0; text-wrap: pretty; }
+      #about ul { margin: 0 0 12px; padding-left: 22px; list-style: disc; }
+      #about li { margin-bottom: 6px; }
       #boot svg { display: block; width: 100%; height: 100%; }
       /* 20 px par mètre, trajectoire calculée avec le rayon de braquage du jeu. */
       .street { position: relative; width: 100%; height: 150px; overflow: hidden; background: #8f92c6; border-bottom: 14px solid #fff3df; }
@@ -107,7 +116,27 @@
         <i class="me" style="color: #e6f25c"><svg><use href="#car" /></svg></i>
       </div>
       <p>Le jeu pour apprendre à faire un créneau, à se garer en bataille et en épi.</p>
-      <noscript><p>Le jeu a besoin de JavaScript. Les guides, eux, se lisent sans : <a href="./faire-un-creneau">faire un créneau</a>, <a href="./se-garer-en-bataille">se garer en bataille</a>, <a href="./se-garer-en-epi">se garer en épi</a>.</p></noscript>
+      <noscript><p class="need">Active JavaScript dans ton navigateur, puis recharge la page pour jouer.</p></noscript>
+      <div id="about">
+        <h2>Un jeu pour s'entraîner à se garer</h2>
+        <p>Petit Créneau est un jeu 3D gratuit, sans inscription, qui se joue dans le navigateur, sur ordinateur, tablette et téléphone. Tu conduis une petite voiture aux cotes réelles d'une Toyota Yaris 3 hybride, dans une ville inspirée de Mende, en Lozère. Longueur, rayon de braquage, tours de volant : elle tourne comme la vraie à l'allure d'une manœuvre.</p>
+        <h2>9 leçons guidées</h2>
+        <p>Une monitrice t'explique chaque étape et freine pour toi. Tu commences par le volant et la marche arrière, puis tu passes aux manœuvres : le créneau à droite, le créneau à gauche, la bataille en reculant et l'épi en avant.</p>
+        <h2>13 niveaux, du plus large au plus serré</h2>
+        <ul>
+          <li>9 créneaux, d'une place de 7,40 m à une place de 4,85 m, à droite et à gauche.</li>
+          <li>2 places en bataille, en avant et en reculant.</li>
+          <li>2 places en épi, en avant et en reculant.</li>
+        </ul>
+        <p>Tu peux regarder la scène de trois quarts, de dessus ou depuis le siège conducteur, avec les rétroviseurs. Des aides au sol montrent où vont passer les roues.</p>
+        <h2>Les guides, à lire sans jouer</h2>
+        <ul>
+          <li><a href="./faire-un-creneau">Comment faire un créneau</a> : les 5 étapes, les repères et la longueur de place qu'il faut.</li>
+          <li><a href="./se-garer-en-bataille">Se garer en bataille</a> : la place perpendiculaire, en reculant.</li>
+          <li><a href="./se-garer-en-epi">Se garer en épi</a> : la place en biais, en avant ou en reculant.</li>
+        </ul>
+        <p>Le jeu aide à comprendre les manœuvres. Il ne remplace pas les heures de conduite avec un moniteur.</p>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

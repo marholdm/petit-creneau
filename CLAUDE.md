@@ -19,7 +19,7 @@ Jeu 3D pour apprendre à se garer (Three.js, TypeScript, Vite, sans framework ni
 
 - L'écran de chargement (`#boot`) est entièrement dans `index.html`, styles compris, pour s'afficher avant le script. Le plugin `loader-first` de `vite.config.ts` déplace la feuille de style en fin de page pour ne pas le bloquer.
 - `main.ts` attend qu'il soit peint avant de construire la ville, qui bloque la page. N'y animer que `transform` et `opacity`, sinon l'animation se fige.
-- Sans WebGL, `#boot` reste affiché avec un message et les liens vers les guides. C'est peut-être ce que voient les robots : garder un vrai `h1` et du texte.
+- Sans JavaScript ou sans WebGL, `#boot` reste affiché avec un message et la présentation du jeu (`#about`), que la classe `js` masque sinon. C'est ce que voient les robots : la garder hors du `<noscript>`, que certains ignorent, et à jour (nombre de leçons, de niveaux, cotes).
 
 ## Référencement
 
