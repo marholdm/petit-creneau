@@ -19,12 +19,7 @@ Il n'y a ni serveur ni compte : `dist/` se dépose tel quel sur n'importe quel h
 
 ## Mettre en ligne
 
-Le site se déploie sur Vercel sans réglage (Vite est détecté, le dossier publié est `dist`) :
-
-```bash
-npx vercel --prod
-npx vercel domains add creneau.marhold.fr
-```
+Le site est sur Vercel, relié à GitHub : chaque push sur `main` déploie https://creneau.marhold.fr. Les réglages (adresses sans `.html`, cache) sont dans `vercel.json`.
 
 ## Commandes
 
@@ -79,4 +74,6 @@ Les places suivent les dimensions usuelles de la norme NF P91-100 (2,30 m sur 5 
 
 **Changer l'icône** : `public/favicon.svg`, puis `npm run icons`.
 
-**Changer le nom du jeu** : `index.html`, `src/app.ts` (accueil) et `package.json`.
+**Refaire les images des guides et l'image de partage** : `npm run shots`, après un changement du rendu ou des leçons.
+
+**Changer le nom du jeu** : `index.html`, les trois guides (`*.html`), `public/manifest.webmanifest`, `src/app.ts` (accueil) et `package.json`.

@@ -1,0 +1,32 @@
+/* Pages de texte (guides) : mêmes couleurs que le jeu, sans son script. */
+@import '@fontsource-variable/fredoka';
+:root { --ink: #27235f; --indigo: #4a44d4; --lime: #e6f25c; --lime-d: #b9c637; --cream: #fff3df; --cream-d: #e8cfae; --orange: #ff7a3d; }
+* { box-sizing: border-box; }
+html { background: var(--cream); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 450 18.5px/1.6 'Fredoka Variable', system-ui, sans-serif; }
+a { color: var(--indigo); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 8px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 22px; }
+
+/* Le bord crénelé de l'accueil du jeu. */
+.top { position: relative; background: var(--indigo); color: var(--cream); padding: 20px 0 40px; margin-bottom: 58px; }
+.top::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 18px; background: repeating-linear-gradient(to right, var(--indigo) 0 44px, transparent 44px 76px); }
+.top .home { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--cream); font-weight: 560; text-decoration: none; }
+.top .home img { display: block; border-radius: 9px; }
+h1 { margin: 26px 0 14px; font-size: clamp(38px, 7.5vw, 62px); line-height: 1; font-weight: 640; letter-spacing: -.02em; color: var(--lime); text-wrap: balance; }
+.lead { margin: 0 0 26px; font-size: 20px; line-height: 1.45; }
+.play { display: inline-block; padding: 13px 22px 14px; border-radius: 16px; background: var(--lime); color: var(--ink); box-shadow: 0 5px 0 var(--lime-d); font-weight: 580; text-decoration: none; }
+.play:active { transform: translateY(4px); box-shadow: none; }
+
+h2 { margin: 52px 0 14px; font-size: 31px; line-height: 1.15; font-weight: 620; text-wrap: balance; }
+h3 { margin: 0 0 6px; font-size: 22px; line-height: 1.25; font-weight: 600; }
+p, ul { margin: 0 0 16px; }
+ul { padding-left: 22px; } li { margin-bottom: 8px; }
+.steps { list-style: none; margin: 26px 0 0; padding: 0; }
+.steps > li { margin-bottom: 38px; }
+.steps img { display: block; width: 100%; height: auto; border-radius: 18px; margin-bottom: 16px; background: #8f92c6; }
+.scroll { overflow-x: auto; margin-bottom: 16px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 14px 10px 0; text-align: left; vertical-align: top; border-bottom: 2px solid var(--cream-d); }
+th { font-weight: 600; }
+footer { margin-top: 60px; padding: 30px 0 46px; border-top: 2px solid var(--cream-d); }

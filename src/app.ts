@@ -125,12 +125,13 @@ export class App {
     this.homeMusic = h('button', { type: 'button', class: 'round cog note', onclick: () => { sound.click(); this.toggleMusic(); } });
     this.syncButtons();
     this.show('home', h('div', { class: 'home' }, this.homeMusic,
-      h('div', { class: 'brand' }, h('h1', {}, 'Petit Créneau'), h('p', {}, "Apprendre à se garer à Mende, avec les vraies cotes d'une Yaris hybride.")),
+      h('div', { class: 'brand' }, h('h1', {}, 'Petit Créneau'), h('p', {}, "Apprends à faire un créneau dans les rues de Mende, avec les vraies cotes d'une Yaris hybride.")),
       h('nav', { class: 'modes' },
         go('a', 'Leçons', learnt ? `${learnt} sur ${LESSONS.length} faites` : 'Commence ici', () => this.lessons()),
         go('b', 'Niveaux', total ? `${total} étoiles sur ${LEVELS.length * 3}` : `${LEVELS.length} places à prendre`, () => this.levels()),
         go('c', 'Balade', 'Roule et gare-toi où tu veux', () => this.start({ kind: 'free' }))),
       h('div', { class: 'garage' }, animals, names, colors),
+      h('p', { class: 'guides' }, 'À lire : ', h('a', { href: './faire-un-creneau' }, 'le créneau'), ', ', h('a', { href: './se-garer-en-bataille' }, 'la bataille'), ', ', h('a', { href: './se-garer-en-epi' }, "l'épi")),
       h('button', { type: 'button', class: 'round cog', 'aria-label': 'Réglages', html: icon.gear, onclick: () => { sound.click(); this.settings(() => this.home()); } }),
     ));
   }
@@ -148,6 +149,11 @@ export class App {
     this.show('lessons', this.page('Leçons', 'La monitrice te guide et freine pour toi. Fais-les dans l\'ordre la première fois.',
       h('ol', { class: 'lessons' }, ...LESSONS.map((l, i) => h('li', {}, h('button', { type: 'button', class: save.lessons[l.id] ? 'done' : '', onclick: () => this.start({ kind: 'lesson', lesson: l }) },
         h('span', { class: 'num', html: save.lessons[l.id] ? icon.check : String(i + 1) }), h('span', { class: 'txt' }, h('b', {}, l.title), h('small', {}, l.sub))))))));
+  }
+  /** Ouvre une leçon par son identifiant (`?lecon=creneau-droite`). */
+  openLesson(id: string | null): void {
+    const lesson = LESSONS.find((l) => l.id === id);
+    if (lesson) this.start({ kind: 'lesson', lesson });
   }
   private stars(n: number, cls = 'stars'): HTMLElement { return h('span', { class: cls, 'aria-label': `${n} étoile${n > 1 ? 's' : ''} sur 3` }, ...[0, 1, 2].map((i) => h('i', { class: i < n ? 'on' : '', html: icon.star }))); }
   levels(): void {

@@ -7,8 +7,9 @@ async function boot(): Promise<void> {
   try { await document.fonts.load('600 32px "Fredoka Variable"'); } catch { /* police de secours */ }
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!, ui = document.querySelector<HTMLElement>('#ui')!;
   try {
-    const app = new App(canvas, ui);
-    if (new URLSearchParams(location.search).has('test')) Object.assign(window, { app });
+    const app = new App(canvas, ui), params = new URLSearchParams(location.search);
+    if (params.has('test')) Object.assign(window, { app });
+    app.openLesson(params.get('lecon')); // lien direct depuis les guides
     document.documentElement.classList.add('ready');
   } catch (e) {
     console.error(e);

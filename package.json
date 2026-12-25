@@ -11,7 +11,8 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "demos": "node --import tsx scripts/solve-demos.ts",
-    "icons": "node --import tsx scripts/icons.ts"
+    "icons": "node --import tsx scripts/icons.ts",
+    "shots": "node --import tsx scripts/shots.ts"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",
