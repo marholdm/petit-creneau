@@ -34,7 +34,7 @@ npx vercel domains add creneau.marhold.fr
 | Avancer, reculer | `↑` `↓` (ou `Z` `S`) : le levier suit | Levier P/R/N/D, puis la pédale verte |
 | Frein | `Espace` | Pédale de frein |
 | Valider | `P` | Levier sur P |
-| Vue | `V` dessus ou isométrique, `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
+| Vue | `V` isométrique, dessus ou conducteur (avec rétros), `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
 | Aides au sol | `A` | Bouton en haut à droite |
 | Musique | `M` | Bouton note, à l'accueil et en jeu |
 

@@ -46,6 +46,8 @@ export interface AidFlags { path: boolean; traces: boolean; pivot: boolean }
  */
 export class Aids {
   readonly group = new Group();
+  /** Vue conducteur : pas de roues en transparence. */
+  inside = false;
   private future: Ribbon[];
   private past: Ribbon[];
   private pastPts: V2[][] = [[], [], [], []];
@@ -86,7 +88,7 @@ export class Aids {
       const m = this.wheels[i];
       m.position.x = p.x; m.position.z = p.z;
       m.rotation.y = -(pose.theta + (i === 0 ? a.left : i === 1 ? a.right : 0));
-      m.visible = f.path;
+      m.visible = f.path && !this.inside;
       this.past[i].mesh.visible = f.traces;
     });
     // Trajectoire à venir, dans le sens du levier.

@@ -1,5 +1,5 @@
 import {
-  Group, Mesh as ThreeMesh, Color, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, OctahedronGeometry, OrthographicCamera, PCFShadowMap,
+  Fog, Group, Mesh as ThreeMesh, Color, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, OctahedronGeometry, OrthographicCamera, PCFShadowMap,
   PMREMGenerator, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Mesh, type MeshStandardMaterial,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -10,16 +10,17 @@ import type { ParkedCar, Slot } from '../city/layout.ts';
 import { ANIMALS, Animal, type AnimalId } from './animals.ts';
 import { PlayerCar, trimMaterial } from './car-mesh.ts';
 import { CityMesh } from './city-mesh.ts';
+import { Cabin } from './cabin.ts';
 import { cut } from './cutaway.ts';
 import { at, box, cone, cyl, merge } from './geo.ts';
 import { Aids, Beacon, SlotMark, type AidFlags } from './overlays.ts';
 import { C } from './palette.ts';
 
 export interface Frame {
-  pose: Pose; steer: number; ds: number; gear: string; accel: number;
+  pose: Pose; steer: number; wheel: number; ds: number; gear: string; accel: number;
   braking: boolean; kerbs: boolean[]; aids: AidFlags; good: boolean;
 }
-export type Mode = 'iso' | 'top' | 'menu';
+export type Mode = 'iso' | 'top' | 'menu' | 'cabin';
 
 /** Tout ce qui se dessine en 3D : scène, lumière, caméra. */
 export class View {
@@ -29,6 +30,9 @@ export class View {
   readonly city: CityMesh;
   car!: PlayerCar;
   aids!: Aids;
+  cabin!: Cabin;
+  private wasInside = false;
+  private readonly haze = new Fog('#bfe3f7', 45, 125);
   readonly beacon = new Beacon();
   mode: Mode = 'iso';
   /** Azimut voulu de la caméra (radians, de la cible vers la caméra). */
@@ -99,6 +103,7 @@ export class View {
     this.driver.head.renderOrder = 21; // par-dessus les roues vues en transparence
     this.car.seat.add(this.driver.group);
     this.aids = new Aids(spec);
+    this.cabin?.dispose(); this.cabin = new Cabin(spec); this.wasInside = false;
     this.scene.add(this.car.group, this.aids.group);
   }
   /** Personnage debout à côté de la voiture (menu). */
@@ -213,7 +218,14 @@ export class View {
     this.bits.count = this.parts.length; this.bits.instanceMatrix.needsUpdate = true; if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
 
     this.moveCamera(dt, f.pose);
-    this.city.update(this.focus, 46 / Math.min(1, this.z) , t, this.joy);
+    const inside = this.mode === 'cabin';
+    if (inside !== this.wasInside) {
+      this.wasInside = inside; this.car.inside(inside); this.aids.inside = inside; this.city.refresh();
+      this.scene.fog = inside ? this.haze : null; this.scene.background = inside ? this.haze.color : new Color(C.sky);
+      this.fresh = true;
+    }
+    if (inside) { this.car.cockpit.turn(f.wheel); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
+    this.city.update(this.focus, inside ? 88 : 46 / Math.min(1, this.z), t, this.joy);
   }
 
   private moveCamera(dt: number, pose: Pose): void {
@@ -243,16 +255,27 @@ export class View {
     const diag = Math.hypot(fw, fh) * wpp;
     cut.uHalf.value = Math.min(26, diag * 0.42); cut.uRadius.value = 8.5;
     this.cutOn += ((this.mode === 'iso' ? 1 : 0) - this.cutOn) * k;
-    cut.uOn.value = this.mode === 'menu' ? 0 : ce > 0.06 ? 1 : 0;
+    cut.uOn.value = this.mode === 'menu' || this.mode === 'cabin' ? 0 : ce > 0.06 ? 1 : 0;
 
     // Soleil : toujours un peu derrière l'épaule gauche de la caméra, ombres courtes.
     const sa2 = this.az + 0.95, S = 95;
     this.sun.position.set(this.focus.x + Math.cos(sa2) * S * 0.52, S * 0.85, this.focus.z + Math.sin(sa2) * S * 0.52);
     this.sun.target.position.set(this.focus.x, 0, this.focus.z);
-    const r = clamp(diag * 0.62, 14, 60), sc = this.sun.shadow.camera;
+    const r = this.mode === 'cabin' ? 30 : clamp(diag * 0.62, 14, 60), sc = this.sun.shadow.camera;
     if (Math.abs(sc.right - r) > 0.5) { sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix(); }
   }
-  render(): void { this.renderer.render(this.scene, this.cam); }
+  private fresh = false;
+  render(): void {
+    const r = this.renderer;
+    if (this.mode !== 'cabin') { r.shadowMap.autoUpdate = true; r.render(this.scene, this.cam); return; }
+    // Les ombres ne sont calculées qu'une fois par image, puis servent aussi aux rétros.
+    r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
+    this.car.inside(false); this.car.seat.visible = false;
+    this.cabin.reflect(r, this.scene, this.car.bodyGroup, this.fresh); this.fresh = false;
+    this.car.inside(true);
+    r.render(this.scene, this.cabin.cam);
+    this.cabin.draw(r, this.size, this.insets);
+  }
 }
 
 /** Azimut d'une vue isométrique placée derrière la voiture, du côté opposé à la place. */

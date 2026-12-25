@@ -27,6 +27,7 @@ export const icon = {
   mute: P('<path d="M5 9.5v5h3.5L13 18V6L8.5 9.5z"/><path d="M17 10l4 4M21 10l-4 4"/>'),
   music: P('<circle cx="7" cy="17.5" r="2.7"/><circle cx="17" cy="15.5" r="2.7"/><path d="M9.700 17.500V6.500l10-2v11"/>'),
   musicOff: P('<circle cx="7" cy="17.5" r="2.7"/><circle cx="17" cy="15.5" r="2.7"/><path d="M9.700 17.500V6.500l10-2v11M3.500 3.500l17 17"/>'),
+  seat: P('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12.500" r="2.300"/><path d="M3.800 10.500h16.400M12 15v5.300"/>'),
   play: P('<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>'),
   gear: P('<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M18.400 5.600l-1.800 1.800M7.400 16.600l-1.800 1.800"/>'),
   check: P('<path d="M5 12.500l4.500 4.500L19 7.500"/>'),

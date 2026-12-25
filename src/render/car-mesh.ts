@@ -1,6 +1,7 @@
 import { BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Material } from 'three';
 import { PARKED, bodyOutline, roundedOutline, type CarSpec, type ParkedId } from '../core/car-spec.ts';
 import type { Poly } from '../core/geometry.ts';
+import { Cockpit } from './cabin.ts';
 import { ackermann } from '../core/vehicle.ts';
 import { at, ball, box, capsule, cyl, loft, merge, paint, type Station } from './geo.ts';
 import { C } from './palette.ts';
@@ -123,6 +124,8 @@ export class PlayerCar {
   /** Caisse suspendue : penche au freinage et sur les trottoirs. */
   readonly bodyGroup = new Group();
   readonly seat = new Group();
+  readonly cockpit: Cockpit;
+  private hatch!: Mesh;
   private wheels: Group[] = [];
   private spin: Mesh[] = [];
   private paintMat: MeshPhysicalMaterial;
@@ -155,9 +158,13 @@ export class PlayerCar {
     }
     // Toit ouvrant.
     const rim = new Mesh(box(0.98, 0.05, 0.98, C.ink, 0.024), env.trim); rim.position.set(0.86, s.height + 0.0, -0.18);
+    this.hatch = rim;
     this.bodyGroup.add(rim);
     this.seat.position.set(0.86, s.height - 0.02, -0.18);
     this.bodyGroup.add(this.seat);
+    // Mat, sinon le soleil fait une grosse tache blanche sur la planche de bord.
+    this.cockpit = new Cockpit(spec, new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+    this.bodyGroup.add(this.cockpit.group);
     this.group.add(this.bodyGroup);
 
     const geo = wheel(spec.tyreRadius, spec.tyreWidth + 0.03);
@@ -168,6 +175,8 @@ export class PlayerCar {
       this.wheels.push(g); this.spin.push(m); this.group.add(g);
     }
   }
+  /** Vue de l'intérieur : l'habitacle remplace le conducteur et le toit ouvrant. */
+  inside(on: boolean): void { this.cockpit.group.visible = on; this.hatch.visible = !on; this.seat.visible = !on; }
   setColor(hex: string): void { this.paintMat.color.set(hex); }
 
   /** steer : angle moyen des roues avant ; ds : distance parcourue depuis la dernière image. */

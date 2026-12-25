@@ -33,6 +33,7 @@ export class App {
   private senseAt = 0;
   private spin = 0; // rotation de caméra choisie à la main
   private freeAz = 0;
+  private back = false; // au volant, tête tournée vers l'arrière
   private toastAt = 0;
   private finishing = 0;
   private warnAt = 0;
@@ -183,7 +184,7 @@ export class App {
     sound.wake(); sound.click();
     this.session = new Session(goal, save.settings.tyres, this.world);
     const s = this.session;
-    this.finishing = 0; this.spin = 0;
+    this.finishing = 0; this.spin = 0; this.back = false; this.view.cabin.look = 0;
     this.dash.reset('P', s.car.wheelMax);
     this.view.setStandee(null);
     if (this.view.mode === 'menu') this.view.mode = 'iso';
@@ -307,14 +308,21 @@ export class App {
     this.btnMusic = round('mus', 'Musique', icon.music, () => this.toggleMusic());
     this.dash.el.append(this.stats);
     return h('div', { class: 'hud' },
-      h('div', { class: 'bar' }, round('', 'Quitter', icon.back, () => this.quit()), this.title, h('div', { class: 'tools' }, round('', 'Recommencer', icon.restart, () => this.restart()), this.btnView, round('rot', 'Tourner la caméra', icon.turn, () => { this.spin += Math.PI / 4; this.aim(); }), this.btnAids, this.btnSound, this.btnMusic)),
+      h('div', { class: 'bar' }, round('', 'Quitter', icon.back, () => this.quit()), this.title, h('div', { class: 'tools' }, round('', 'Recommencer', icon.restart, () => this.restart()), this.btnView, round('rot', 'Tourner la caméra', icon.turn, () => this.rotate()), this.btnAids, this.btnSound, this.btnMusic)),
       this.bubble, this.radarF, this.radarR, this.dash.el,
       h('div', { class: 'keys', 'aria-hidden': 'true' }, ...[['← →', 'volant'], ['↑ ↓', 'avancer, reculer'], ['Espace', 'frein'], ['C', 'volant droit'], ['P', 'parking'], ['V', 'changer de vue']].flatMap(([k, t]) => [h('kbd', {}, k), h('span', {}, t)])),
     );
   }
   private quit(): void { delete this.ui.dataset.demo; const k = this.session.goal.kind; if (k === 'level') this.levels(); else if (k === 'lesson') this.lessons(); else this.home(); }
   toggleView(): void {
-    this.view.mode = this.view.mode === 'top' ? 'iso' : 'top'; this.spin = 0; this.aim(); this.syncButtons();
+    const next = { iso: 'top', top: 'cabin', cabin: 'iso', menu: 'iso' } as const;
+    this.view.mode = next[this.view.mode]; this.spin = 0; this.back = false; this.view.cabin.look = 0; this.aim(); this.syncButtons(); this.layout();
+    if (this.view.mode === 'cabin') this.toast('Vue conducteur : glisse pour tourner la tête');
+  }
+  /** Tourne la caméra ; au volant : regarde derrière, puis de nouveau devant. */
+  private rotate(): void {
+    if (this.view.mode === 'cabin') { this.back = !this.back; this.view.cabin.look = this.back ? 2.75 : 0; return; }
+    this.spin += Math.PI / 4; this.aim();
   }
   private cycleAids(): void {
     // Tout, trajectoire seule, rien.
@@ -327,8 +335,9 @@ export class App {
   private toggleMusic(): void { save.settings.music = !save.settings.music; persist(); music.apply(); this.syncButtons(); }
   private syncButtons(): void {
     for (const b of [this.btnMusic, this.homeMusic]) if (b) { b.innerHTML = save.settings.music ? icon.music : icon.musicOff; b.title = save.settings.music ? 'Couper la musique' : 'Mettre la musique'; b.setAttribute('aria-label', b.title); }
-    const top = this.view.mode === 'top';
-    this.btnView.innerHTML = top ? icon.iso : icon.top; this.btnView.title = top ? 'Vue isométrique' : 'Vue de dessus'; this.btnView.setAttribute('aria-label', this.btnView.title);
+    const mode = this.view.mode;
+    this.ui.dataset.view = mode;
+    this.btnView.innerHTML = mode === 'top' ? icon.seat : mode === 'cabin' ? icon.iso : icon.top; this.btnView.title = mode === 'top' ? 'Vue conducteur' : mode === 'cabin' ? 'Vue isométrique' : 'Vue de dessus'; this.btnView.setAttribute('aria-label', this.btnView.title);
     this.btnAids.classList.toggle('off', !save.settings.aids.path);
     this.btnSound.innerHTML = save.settings.sound ? icon.sound : icon.mute;
   }
@@ -338,7 +347,7 @@ export class App {
     if (k === 'v') this.toggleView();
     else if (k === 'a') this.cycleAids();
     else if (k === 'm') this.toggleMusic();
-    else if (k === 't') { this.spin += Math.PI / 4; this.aim(); }
+    else if (k === 't') this.rotate();
     else if (k === 'Enter') { const b = this.bubble.querySelector<HTMLButtonElement>('.cta'); b?.click(); }
     else if (k === 'Backspace') this.restart();
   }
@@ -350,10 +359,11 @@ export class App {
     c.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId); if (!p || this.screen !== 'play') return;
       const dx = e.clientX - p.x; p.x = e.clientX; p.y = e.clientY;
-      if (pts.size === 1) { this.spin -= dx * 0.0055; this.aim(); }
+      if (pts.size === 1 && this.view.mode === 'cabin') this.view.cabin.look = clamp(this.view.cabin.look + dx * 0.0075, -2.75, 2.75);
+      else if (pts.size === 1) { this.spin -= dx * 0.0055; this.aim(); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (gap) this.view.zoom = clamp(this.view.zoom * (d / gap), 0.45, 2.2); gap = d; }
     });
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); gap = 0; };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); gap = 0; if (this.view.mode === 'cabin' && !pts.size) this.view.cabin.look = this.back ? 2.75 : 0; };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', (e) => { if (this.screen !== 'play') return; e.preventDefault(); this.view.zoom = clamp(this.view.zoom * Math.exp(-e.deltaY * 0.0014), 0.45, 2.2); }, { passive: false });
   }
@@ -370,7 +380,7 @@ export class App {
       const b = this.bubble.childElementCount ? this.bubble.getBoundingClientRect() : null;
       i.top = low ? 50 : 70;
       if (b && (low || W < 900)) i.top = Math.max(i.top, b.bottom + 4);
-      if (low) { i.left = 190; i.right = 200; i.bottom = 6; } else i.bottom = Math.max(0, H - this.dash.el.getBoundingClientRect().top) + 8;
+      if (low) { i.left = 190; const c = this.view.mode === 'cabin'; i.right = c ? 268 : 200; i.bottom = c ? 46 : 6; } else i.bottom = Math.max(0, H - this.dash.el.getBoundingClientRect().top) + 8;
     } else if (this.screen === 'home') {
       if (low) i.left = W * 0.56; else if (W > 820) i.left = Math.min(W * 0.42, 560); else { i.top = H * 0.2; i.bottom = H * 0.46; }
     } else if (this.screen === 'result') { if (W > 820 || low) i.right = 420; else i.bottom = H * 0.5; }
@@ -413,7 +423,7 @@ export class App {
     const step = s.coach?.step ?? null, aids = { ...st.aids };
     if (s.goal.kind === 'lesson') { aids.path = aids.traces = true; if (s.goal.lesson.pivot) aids.pivot = true; }
     if (this.screen === 'home' || this.screen === 'settings') aids.path = aids.traces = aids.pivot = false;
-    const f: Frame = { pose: s.car.pose, steer: s.car.steer, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside };
+    const f: Frame = { pose: s.car.pose, steer: s.car.steer, wheel: s.car.wheelDeg, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside };
     s.ds = 0;
     this.view.update(dt, f);
     if (this.screen === 'play') this.dash.paint(s.car, this.glow(step), this.dash.input);
@@ -481,7 +491,8 @@ export class App {
       if (!on) return;
       el.textContent = d < 0.995 ? `${Math.max(0, Math.round(d * 100))} cm` : `${d.toFixed(1).replace('.', ',')} m`;
       el.dataset.level = d < 0.25 ? '3' : d < 0.6 ? '2' : '1';
-      const p = this.view.project({ x: c.x + u.x * k, z: c.z + u.z * k }, 0.4);
+      const i = this.view.insets, mid = i.left + (innerWidth - i.left - i.right) / 2;
+      const p = this.view.mode === 'cabin' ? { x: mid, y: k > 0 ? innerHeight - i.bottom - 60 : i.top + Math.min(330, (innerWidth - i.left - i.right) * 0.4) / 3.1 + 26 } : this.view.project({ x: c.x + u.x * k, z: c.z + u.z * k }, 0.4);
       el.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px) translate(-50%, -50%)`;
     };
     put(this.radarF, s.radar.front, 2.25); put(this.radarR, s.radar.rear, -2.25);

@@ -345,12 +345,14 @@ export class CityMesh {
       if (!list.length) continue;
       const geo = this.geo(id);
       const items = list.map((c) => ({ m: compose(c.c.x, 0, c.c.z, -c.theta), x: c.c.x, z: c.c.z, color: new Color(id === 'van' && c.color % 2 ? '#f7efe4' : CARS[c.color % CARS.length]) }));
-      const a = new Field(geo.paint, this.mats.body, items, 70), b = new Field(geo.trim, this.mats.trim, items.map(({ m, x, z }) => ({ m, x, z })), 70);
+      const a = new Field(geo.paint, this.mats.body, items, 90), b = new Field(geo.trim, this.mats.trim, items.map(({ m, x, z }) => ({ m, x, z })), 90);
       this.carFields.push(a, b); this.group.add(a.mesh, b.mesh);
     }
     this.lastFocus = v(1e9, 0);
   }
 
+  /** Force le tri des éléments visibles à la prochaine image. */
+  refresh(): void { this.lastFocus = v(1e9, 0); }
   update(focus: V2, radius: number, t: number, joy: number): void {
     if (dist(focus, this.lastFocus) > 4) {
       this.lastFocus = { ...focus };
