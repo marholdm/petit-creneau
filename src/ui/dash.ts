@@ -85,19 +85,21 @@ export class Dash {
         <path class="mark" d="${arc(68, -9, 9)}"/>
       </g></svg>`;
     this.rim = el.querySelector('.rim')!; this.fill = el.querySelector('.fill')!;
+    /** Près du moyeu, un millimètre ferait tourner d'un quart de tour : on compte comme si on tenait la jante. */
+    const grip = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return Math.min(1, Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) / (r.width * 0.34)); };
     const ang = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return deg(Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2)); };
     el.addEventListener('pointerdown', (e) => { if (!this.enabled) return; el.setPointerCapture(e.pointerId); this.grab = { id: e.pointerId, last: ang(e) }; el.classList.add('grab'); e.preventDefault(); });
     el.addEventListener('pointermove', (e) => {
       if (!this.grab || e.pointerId !== this.grab.id) return;
       const a = ang(e); let d = a - this.grab.last; if (d > 180) d -= 360; if (d < -180) d += 360;
-      this.grab.last = a; this.input.wheelTarget = clamp(this.input.wheelTarget + d, -this.max, this.max);
+      this.grab.last = a; this.input.wheelTarget = clamp(this.input.wheelTarget + d * grip(e) * (e.pointerType === 'mouse' ? 0.8 : 1), -this.max, this.max);
     });
     const end = (e: PointerEvent) => { if (this.grab?.id === e.pointerId) { this.grab = null; el.classList.remove('grab'); this.snapCentre(); } };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     return el;
   }
   /** Le point milieu accroche un peu : on retrouve le « tout droit » sans tâtonner. */
-  private snapCentre(): void { if (Math.abs(this.input.wheelTarget) < 14) this.input.wheelTarget = 0; }
+  private snapCentre(): void { if (Math.abs(this.input.wheelTarget) < 9) this.input.wheelTarget = 0; }
 
   private buildLever(): HTMLElement {
     this.knob = h('div', { class: 'knob' });
@@ -151,8 +153,17 @@ export class Dash {
     const k = this.keys, i = this.input;
     const dir = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0);
     if (dir) {
-      this.ramp = Math.min(1, this.ramp + dt * 2.6);
-      i.wheelTarget = clamp(car.wheelDeg + dir * 6 + dir * (120 + 270 * this.ramp) * dt * 2, -this.max, this.max);
+      // Un petit appui donne quelques degrés, un appui long accélère. En roulant vite, le volant est plus calme.
+      if (this.ramp === 0) i.wheelTarget = car.wheelDeg; // on reprend le volant là où il est
+      this.ramp = Math.min(1, this.ramp + dt * 1.5);
+      const calm = 1 / (1 + Math.max(0, Math.abs(car.speed) - 1.5) * 0.28);
+      // Pour revenir vers le milieu, les mains vont plus vite.
+      const home = car.wheelDeg * dir < 0 ? 1.5 : 1;
+      i.wheelTarget = clamp(i.wheelTarget + dir * (70 + 260 * this.ramp ** 1.5) * calm * home * dt, -this.max, this.max);
+    } else if (!this.grab && car.gear === 'D' && car.speed > 2 && !hold) {
+      // Comme en vrai, le volant revient tout seul au milieu quand on roule. À l'allure d'une manœuvre, il reste où il est.
+      const back = 35 + 16 * (car.speed - 2);
+      i.wheelTarget -= clamp(i.wheelTarget, -back * dt, back * dt);
     }
     // Flèches haut et bas : le levier suit tout seul.
     const up = k.has('up'), down = k.has('down');

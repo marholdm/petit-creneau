@@ -37,7 +37,7 @@ npx vercel domains add creneau.marhold.fr
 | Vue | `V` dessus ou isométrique, `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
 | Aides au sol | `A` | Bouton en haut à droite |
 
-Le volant reste où on le laisse, et peut tourner à l'arrêt. Pédale relâchée, la voiture s'arrête toute seule ; le réglage « Rampage » la fait avancer seule en D et en R, comme la vraie.
+À l'allure d'une manœuvre, le volant reste où on le laisse, et il peut tourner à l'arrêt. Au-delà de 7 km/h en marche avant, il revient tout seul au milieu. Pédale relâchée, la voiture s'arrête toute seule ; le réglage « Rampage » la fait avancer seule en D et en R, comme la vraie.
 
 ## D'où viennent les chiffres
 
