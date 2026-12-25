@@ -9,10 +9,69 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Écran de chargement : tout est ici, pour s'afficher avant le reste. -->
+    <style>
+      html, body { margin: 0; background: #4a44d4; }
+      #boot { position: fixed; inset: 0; z-index: 60; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 26px; padding: 24px 0; box-sizing: border-box; background: #4a44d4; color: #fff3df; text-align: center; font: 450 18px/1.35 'Fredoka Variable', system-ui, sans-serif; transition: opacity .45s, visibility 0s .45s; }
+      .ready #boot { opacity: 0; visibility: hidden; pointer-events: none; }
+      #boot h1 { margin: 0; font-size: clamp(46px, 11vw, 84px); line-height: .9; font-weight: 640; letter-spacing: -.025em; color: #e6f25c; }
+      #boot p { margin: 0; text-wrap: balance; max-width: 32ch; padding: 0 20px; box-sizing: border-box; }
+      #boot a { color: inherit; text-underline-offset: 4px; }
+      #boot svg { display: block; width: 100%; height: 100%; }
+      /* 20 px par mètre, trajectoire calculée avec le rayon de braquage du jeu. */
+      .street { position: relative; width: 100%; height: 150px; overflow: hidden; background: #8f92c6; border-bottom: 14px solid #fff3df; }
+      .street::before { content: ''; position: absolute; inset: 14px 0 auto; height: 4px; background: repeating-linear-gradient(to right, #fffaf0 0 34px, transparent 34px 68px); }
+      .street i { position: absolute; left: calc(50% - 39.5px); bottom: 7px; width: 79px; height: 34px; }
+      .street .me { animation: park 5s linear infinite; will-change: transform, opacity; }
+      @keyframes park {
+        0.0%{transform:translate(-260.0px,-47.0px) rotate(0deg)}
+        6.0%{transform:translate(-101.3px,-47.0px) rotate(0deg)}
+        12.0%{transform:translate(12.0px,-47.0px) rotate(0deg)}
+        18.0%{transform:translate(80.0px,-47.0px) rotate(0deg)}
+        24.0%{transform:translate(102.7px,-47.0px) rotate(0deg)}
+        30.0%{transform:translate(102.7px,-47.0px) rotate(0deg)}
+        32.9%{transform:translate(101.4px,-47.5px) rotate(-1.1deg)}
+        35.8%{transform:translate(97.6px,-48.8px) rotate(-4.3deg)}
+        38.6%{transform:translate(91.6px,-50.4px) rotate(-9.2deg)}
+        41.5%{transform:translate(83.7px,-51.7px) rotate(-15.5deg)}
+        44.4%{transform:translate(74.3px,-52.2px) rotate(-23.0deg)}
+        47.2%{transform:translate(63.7px,-51.2px) rotate(-31.4deg)}
+        50.1%{transform:translate(52.8px,-48.4px) rotate(-40.4deg)}
+        53.0%{transform:translate(43.5px,-42.5px) rotate(-45.0deg)}
+        55.9%{transform:translate(37.1px,-33.4px) rotate(-40.4deg)}
+        58.8%{transform:translate(31.1px,-23.8px) rotate(-31.4deg)}
+        61.6%{transform:translate(24.1px,-15.9px) rotate(-23.0deg)}
+        64.5%{transform:translate(17.0px,-9.6px) rotate(-15.5deg)}
+        67.4%{transform:translate(10.3px,-5.1px) rotate(-9.2deg)}
+        70.2%{transform:translate(4.9px,-2.2px) rotate(-4.3deg)}
+        73.1%{transform:translate(1.3px,-0.5px) rotate(-1.1deg)}
+        76.0%{transform:translate(0.0px,-0.0px) rotate(0deg)}
+        94%{transform:none;opacity:1}
+        100%{transform:none;opacity:0}
+      }
+      @media (prefers-reduced-motion: reduce) { .street .me { animation: none; } }
+    </style>
   </head>
   <body>
     <canvas id="scene" aria-label="Vue du jeu"></canvas>
     <div id="ui"></div>
+    <div id="boot">
+      <h1>Petit Créneau</h1>
+      <div class="street" aria-hidden="true">
+        <svg width="0" height="0" style="position: absolute; width: 0; height: 0">
+          <symbol id="car" viewBox="0 0 79 34">
+            <rect width="79" height="34" rx="11" fill="currentColor" />
+            <path fill="#27235f" d="M50 5.500c4 0 6 1.500 6.700 4.500 1 4.500 1 9.500 0 14-.7 3-2.700 4.500-6.700 4.500l-8-2.500V8zM18 7l-5.500-1.300C10.300 5.300 9 6.500 8.600 8.500c-1 5.500-1 11.500 0 17 .4 2 1.700 3.200 3.900 2.800L18 27z" />
+            <path fill="#fff3df" d="M73 4.500c2 1.200 3.500 3.500 4 6.500l-3.500-1zM73 29.500c2-1.200 3.500-3.500 4-6.500l-3.500 1z" />
+          </symbol>
+        </svg>
+        <i style="color: #ff8fbf; margin-left: 108px"><svg><use href="#car" /></svg></i>
+        <i style="color: #ff7a3d; margin-left: -108px"><svg><use href="#car" /></svg></i>
+        <i class="me" style="color: #e6f25c"><svg><use href="#car" /></svg></i>
+      </div>
+      <p>Le jeu pour apprendre à faire un créneau, à se garer en bataille et en épi.</p>
+      <noscript><p>Le jeu a besoin de JavaScript. Les guides, eux, se lisent sans : <a href="./faire-un-creneau">faire un créneau</a>, <a href="./se-garer-en-bataille">se garer en bataille</a>, <a href="./se-garer-en-epi">se garer en épi</a>.</p></noscript>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
