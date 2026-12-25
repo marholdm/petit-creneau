@@ -376,7 +376,7 @@ export class App {
     const real = this.last ? (t - this.last) / 1000 : 1 / 60, dt = Math.min(0.05, real);
     this.last = t;
     if (real < 0.4) this.pace += (real - this.pace) * 0.03;
-    if (this.pace > 0.029 && t > this.easeAt) { this.easeAt = t + 2500; if (this.view.degrade()) this.pace = 0.02; }
+    if (this.pace > 0.042 && t > this.easeAt) { this.easeAt = t + 2500; if (this.view.degrade()) this.pace = 0.02; }
     this.tick(dt, t);
     this.view.render();
   }
