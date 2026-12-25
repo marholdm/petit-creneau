@@ -5,6 +5,8 @@ La voiture a les cotes d'une Toyota Yaris 3 hybride. Ordinateur, tablette et té
 
 ## Lancer
 
+Il faut Node 22.12 ou plus récent.
+
 ```bash
 npm install
 npm run dev          # http://localhost:5173, et l'adresse réseau pour tester sur le téléphone
