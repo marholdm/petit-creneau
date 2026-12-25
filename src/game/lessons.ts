@@ -60,7 +60,7 @@ function reversing(w: 1 | -1): Lesson {
       { do: 'move', gear: 'R', w, until: (c) => turnedBy(c, 55), say: "Recule doucement et regarde les traces : bleu pour les roues arrière, orange pour l'avant.", real: `En marche arrière, l'arrière va du côté où tu tournes le volant.` },
       { do: 'read', say: `L'arrière est parti à ${s}, et le nez a pivoté vers la ${o}. La voiture tourne autour du point rose, toujours aligné avec les roues arrière.` },
       { do: 'move', gear: 'D', w, until: (c) => turnedBy(c, 54), say: 'Ne touche pas au volant, et repars en avant.', real: 'Si un créneau part mal, ressors sans bouger le volant : tu reprends exactement le même chemin.' },
-      { do: 'read', say: 'Tu es revenue pile au départ. Même volant, même chemin, dans un sens comme dans l\'autre.' },
+      { do: 'read', say: 'Te revoilà pile au départ. Même volant, même chemin, dans un sens comme dans l\'autre.' },
     ],
   };
 }
@@ -144,9 +144,9 @@ export const LESSONS: Lesson[] = [
         { do: 'wheel', w: 1, say: 'Volant à fond à droite.' },
         { do: 'move', gear: 'R', w: 1, until: (c) => turnedBy(c, 45), say: "Recule jusqu'à 45°." },
         { do: 'wheel', w: -1, say: "À l'arrêt, volant à fond à gauche." },
-        { do: 'move', gear: 'R', w: -1, until: (c) => turnedBy(c, 44.6), say: "Recule jusqu'à être de nouveau bien droite." },
+        { do: 'move', gear: 'R', w: -1, until: (c) => turnedBy(c, 44.6), say: "Recule jusqu'à te retrouver parallèle au point de départ." },
         { do: 'wheel', w: 0, say: 'Redresse le volant.' },
-        { do: 'read', say: `Tu t'es décalée de ${dec(shift, 1)} m sur le côté, sans changer de direction. C'est exactement ça, un créneau.`, real: `Une place fait 2 m de large, et tu pars un peu à côté des voitures. Il manque donc quelques dizaines de cm : c'est pour ça qu'on recule un peu tout droit entre les deux.` },
+        { do: 'read', say: `La voiture s'est décalée de ${dec(shift, 1)} m sur le côté, sans changer de direction. C'est exactement ça, un créneau.`, real: `Une place fait 2 m de large, et tu pars un peu à côté des voitures. Il manque donc quelques dizaines de cm : c'est pour ça qu'on recule un peu tout droit entre les deux.` },
       ];
     },
   },
