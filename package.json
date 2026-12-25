@@ -10,7 +10,8 @@
     "build:single": "SINGLE=1 vite build --outDir dist-single",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "demos": "node --import tsx scripts/solve-demos.ts"
+    "demos": "node --import tsx scripts/solve-demos.ts",
+    "icons": "node --import tsx scripts/icons.ts"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",

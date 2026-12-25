@@ -77,4 +77,6 @@ Les places suivent les dimensions usuelles de la norme NF P91-100 (2,30 m sur 5 
 
 **Ajouter un niveau** : une ligne dans `src/game/levels.ts`, puis `npm run demos`. Le script cherche une manœuvre qui passe sans rien toucher, l'enregistre dans `src/game/demos.json` (elle sert de démo et fixe l'objectif de coups), et échoue si le niveau est infaisable.
 
+**Changer l'icône** : `public/favicon.svg`, puis `npm run icons`.
+
 **Changer le nom du jeu** : `index.html`, `src/app.ts` (accueil) et `package.json`.
