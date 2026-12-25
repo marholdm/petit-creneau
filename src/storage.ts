@@ -2,6 +2,7 @@ import type { AnimalId } from './render/animals.ts';
 
 export interface Settings {
   sound: boolean;
+  music: boolean;
   /** Bips et distances aux obstacles. */
   radar: boolean;
   /** La voiture avance seule en D et en R, comme une vraie automatique. */
@@ -19,7 +20,7 @@ export interface Save {
 const KEY = 'petit-creneau/1';
 const DEFAULTS: Save = {
   animal: 'vache', color: 'citron', stars: {}, lessons: {},
-  settings: { sound: true, radar: true, creep: false, tyres: '15', aids: { path: true, traces: true, pivot: false } },
+  settings: { sound: true, music: true, radar: true, creep: false, tyres: '15', aids: { path: true, traces: true, pivot: false } },
 };
 
 export const save: Save = load();

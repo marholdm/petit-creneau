@@ -10,6 +10,7 @@ import { LESSONS, type Lesson, type Step } from './game/lessons.ts';
 import { Session, sketch, type Goal } from './game/session.ts';
 import { persist, save } from './storage.ts';
 import { sound } from './audio.ts';
+import { music } from './music.ts';
 import { Dash } from './ui/dash.ts';
 import { h, icon } from './ui/dom.ts';
 
@@ -45,6 +46,8 @@ export class App {
   private btnView!: HTMLButtonElement;
   private btnAids!: HTMLButtonElement;
   private btnSound!: HTMLButtonElement;
+  private homeMusic: HTMLButtonElement | null = null;
+  private btnMusic!: HTMLButtonElement;
   /** Désactive la boucle automatique (tests). */
   manual = false;
 
@@ -64,7 +67,7 @@ export class App {
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('pointerdown', () => sound.wake(), { capture: true });
     window.addEventListener('keydown', () => sound.wake(), { capture: true });
-    document.addEventListener('visibilitychange', () => { this.last = 0; this.dash.release(); if (document.hidden) sound.engine(0); });
+    document.addEventListener('visibilitychange', () => { this.last = 0; this.dash.release(); music.apply(); });
     this.home();
     this.resize();
     requestAnimationFrame((t) => this.loop(t));
@@ -116,7 +119,9 @@ export class App {
       return b;
     }));
     const go = (cls: string, name: string, sub: string, fn: () => void) => h('button', { type: 'button', class: `mode ${cls}`, onclick: () => { sound.click(); fn(); } }, h('b', {}, name), h('span', {}, sub));
-    this.show('home', h('div', { class: 'home' },
+    this.homeMusic = h('button', { type: 'button', class: 'round cog note', onclick: () => { sound.click(); this.toggleMusic(); } });
+    this.syncButtons();
+    this.show('home', h('div', { class: 'home' }, this.homeMusic,
       h('div', { class: 'brand' }, h('h1', {}, 'Petit Créneau'), h('p', {}, "Apprendre à se garer à Mende, avec les vraies cotes d'une Yaris hybride.")),
       h('nav', { class: 'modes' },
         go('a', 'Leçons', learnt ? `${learnt} sur ${LESSONS.length} faites` : 'Commence ici', () => this.lessons()),
@@ -166,7 +171,8 @@ export class App {
         toggle('Trajectoire', 'Montre où vont passer les roues.', () => st.aids.path, (x) => { st.aids.path = x; }),
         toggle('Traces au sol', 'Garde le chemin déjà parcouru.', () => st.aids.traces, (x) => { st.aids.traces = x; }),
         toggle('Point de rotation', 'Le point autour duquel tourne la voiture.', () => st.aids.pivot, (x) => { st.aids.pivot = x; }),
-        toggle('Son', 'Moteur, bips et petits bruits.', () => st.sound, (x) => { st.sound = x; }),
+        toggle('Musique', 'Une petite boucle tranquille.', () => st.music, (x) => { st.music = x; music.apply(); }),
+        toggle('Bruitages', 'Bips, chocs et petits bruits.', () => st.sound, (x) => { st.sound = x; }),
         tyres),
       h('p', { class: 'fine' }, 'Cotes de la voiture : fiche technique Toyota de la Yaris 3 (2017). Longueur 3,95 m, largeur 1,695 m sans les rétros, empattement 2,51 m, diamètre de braquage 9,6 m avec des pneus de 15 pouces. Les rétros ne comptent pas dans les chocs.')));
   }
@@ -297,10 +303,11 @@ export class App {
     const round = (cls: string, label: string, svg: string, fn: () => void) => h('button', { type: 'button', class: `round ${cls}`, 'aria-label': label, title: label, html: svg, onclick: () => { sound.click(); fn(); } });
     this.btnView = round('view', 'Vue de dessus', icon.top, () => this.toggleView());
     this.btnAids = round('aids', 'Aides au sol', icon.aids, () => this.cycleAids());
-    this.btnSound = round('snd', 'Son', icon.sound, () => { save.settings.sound = !save.settings.sound; persist(); sound.apply(); this.syncButtons(); });
+    this.btnSound = round('snd', 'Bruitages', icon.sound, () => { save.settings.sound = !save.settings.sound; persist(); sound.apply(); this.syncButtons(); });
+    this.btnMusic = round('mus', 'Musique', icon.music, () => this.toggleMusic());
     this.dash.el.append(this.stats);
     return h('div', { class: 'hud' },
-      h('div', { class: 'bar' }, round('', 'Quitter', icon.back, () => this.quit()), this.title, h('div', { class: 'tools' }, round('', 'Recommencer', icon.restart, () => this.restart()), this.btnView, round('rot', 'Tourner la caméra', icon.turn, () => { this.spin += Math.PI / 4; this.aim(); }), this.btnAids, this.btnSound)),
+      h('div', { class: 'bar' }, round('', 'Quitter', icon.back, () => this.quit()), this.title, h('div', { class: 'tools' }, round('', 'Recommencer', icon.restart, () => this.restart()), this.btnView, round('rot', 'Tourner la caméra', icon.turn, () => { this.spin += Math.PI / 4; this.aim(); }), this.btnAids, this.btnSound, this.btnMusic)),
       this.bubble, this.radarF, this.radarR, this.dash.el,
       h('div', { class: 'keys', 'aria-hidden': 'true' }, ...[['← →', 'volant'], ['↑ ↓', 'avancer, reculer'], ['Espace', 'frein'], ['C', 'volant droit'], ['P', 'parking'], ['V', 'changer de vue']].flatMap(([k, t]) => [h('kbd', {}, k), h('span', {}, t)])),
     );
@@ -317,7 +324,9 @@ export class App {
     else { a.path = a.traces = true; this.toast('Aides : trajectoire et traces'); }
     persist(); this.view.aids.redraw(a.traces); this.syncButtons();
   }
+  private toggleMusic(): void { save.settings.music = !save.settings.music; persist(); music.apply(); this.syncButtons(); }
   private syncButtons(): void {
+    for (const b of [this.btnMusic, this.homeMusic]) if (b) { b.innerHTML = save.settings.music ? icon.music : icon.musicOff; b.title = save.settings.music ? 'Couper la musique' : 'Mettre la musique'; b.setAttribute('aria-label', b.title); }
     const top = this.view.mode === 'top';
     this.btnView.innerHTML = top ? icon.iso : icon.top; this.btnView.title = top ? 'Vue isométrique' : 'Vue de dessus'; this.btnView.setAttribute('aria-label', this.btnView.title);
     this.btnAids.classList.toggle('off', !save.settings.aids.path);
@@ -328,6 +337,7 @@ export class App {
     if (this.screen !== 'play') return;
     if (k === 'v') this.toggleView();
     else if (k === 'a') this.cycleAids();
+    else if (k === 'm') this.toggleMusic();
     else if (k === 't') { this.spin += Math.PI / 4; this.aim(); }
     else if (k === 'Enter') { const b = this.bubble.querySelector<HTMLButtonElement>('.cta'); b?.click(); }
     else if (k === 'Backspace') this.restart();
@@ -391,9 +401,8 @@ export class App {
       while (this.acc >= STEP) { this.acc -= STEP; braking = this.simulate(STEP); if (this.screen !== 'play') break; }
       if (now > this.senseAt) { this.senseAt = now + 60; s.sense(); this.paintSenses(); }
       if (this.finishing && now > this.finishing) { this.finishing = 0; this.result(); }
-      sound.engine(s.car.speed);
       if (st.radar && Math.abs(s.car.speed) > 0.03 && !s.pilot) sound.radar(s.car.gear === 'R' ? s.radar.rear : s.radar.front);
-    } else sound.engine(0);
+    }
     if (this.toastAt && now > this.toastAt) { this.toastAt = 0; this.toastEl.classList.remove('on'); }
 
     if (this.screen === 'play' && s.goal.kind === 'free' && s.car.gear === 'D' && s.car.speed > 0.8) {
