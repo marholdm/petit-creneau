@@ -4,15 +4,18 @@ import {
 } from 'three';
 import { add, angleOf, bounds, dist, mul, norm, pointSegDist, right, rng, sub, v, type V2 } from '../core/geometry.ts';
 import { baySlots, cityLayout, onStrip, stripFrame, type House, type ParkedCar } from '../city/layout.ts';
-import { CATHEDRAL, ROUNDABOUT, SQUARE, STRIPS, WORLD } from '../city/plan.ts';
+import { CATHEDRAL, ROUNDABOUT, SQUARE, STRIPS, WORLD, ZEBRAS, zebraFrame } from '../city/plan.ts';
 import { PARKED, type ParkedId } from '../core/car-spec.ts';
-import { ANIMALS, fullGeometry } from './animals.ts';
+import { ANIMALS, fullGeometry, headGeometry } from './animals.ts';
+import type { Life } from '../game/life.ts';
 import { parkedGeometry } from './car-mesh.ts';
 import { cutDepth, withCutaway } from './cutaway.ts';
 import { at, ball, box, compose, cone, cyl, flat, groundShade, merge, owner, paint, slab } from './geo.ts';
 import { C, CARS, ROOFS, SHUTTERS, WALLS } from './palette.ts';
 
 const SHOPS = ['Boulangerie', 'Fromages', 'Librairie', 'Café', 'Fleurs', 'Aligot', 'Vélos', 'Musique', 'Miel', 'Laine', 'Jouets', 'Thé'];
+
+const CAR_COLORS = CARS.map((c) => new Color(c));
 
 /** Instances visibles seulement autour de la caméra : léger même sur téléphone. */
 export class Field {
@@ -36,11 +39,6 @@ export class Field {
     this.mesh.count = this.near.length;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-  }
-  /** Anime les instances visibles (petits bonds des passants). */
-  animate(fn: (m: Matrix4, index: number) => Matrix4): void {
-    this.near.forEach((i, k) => this.mesh.setMatrixAt(k, fn(this.items[i].m, i)));
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -179,13 +177,10 @@ function markings(): BufferGeometry {
   const L = cityLayout(), out: BufferGeometry[] = [], y = 0.012;
   const lines = L.roadLines;
   const zebras: V2[] = [];
-  const spots: [string, number, number][] = [['ring', 6, 0.5], ['ring', 2, 0.72], ['ring', 9, 0.4], ['avenue', 1, 0.72], ['quai', 1, 0.5], ['doumer', 2, 0.5], ['grande', 1, 0.5], ['ring', 4, 0.55]];
-  // Passages piétons, à l'écart des places.
-  for (const [id, seg, frac] of spots) {
-    const r = lines.find((q) => q.road.id === id)!.road, a = r.nodes[seg], b = r.nodes[(seg + 1) % r.nodes.length];
-    const d = norm(sub(b, a)), p = add(a, mul(sub(b, a), frac));
-    zebras.push(p);
-    for (let q = -r.hw + 0.35; q < r.hw - 0.2; q += 0.85) { const c = add(p, mul(right(d), q)); out.push(flat(c.x, c.z, angleOf(d), 2.4, 0.45, y, C.line)); }
+  for (const z of ZEBRAS) {
+    const f = zebraFrame(z);
+    zebras.push(f.p);
+    for (let q = -f.hw + 0.35; q < f.hw - 0.2; q += 0.85) { const c = add(f.p, mul(f.n, q)); out.push(flat(c.x, c.z, angleOf(f.d), 2.4, 0.45, y, C.line)); }
   }
   const clear = (p: V2, id: string) => zebras.every((q) => dist(p, q) > 2.4) && lines.every(({ road, line }) => road.id === id || !near(p, line, !!road.closed, road.hw + 2.2)) && dist(p, ROUNDABOUT.c) > ROUNDABOUT.r + 5;
   for (const { road, line } of lines) {
@@ -230,7 +225,11 @@ export class CityMesh {
   readonly group = new Group();
   private fields: Field[] = [];
   private carFields: Field[] = [];
-  private walkers: Field[] = [];
+  private walkers: InstancedMesh[] = [];
+  private traffic = new Map<ParkedId, [InstancedMesh, InstancedMesh]>();
+  private drivers: InstancedMesh[] = [];
+  /** Passants et voitures à dessiner. */
+  life: Life | null = null;
   private carGeo = new Map<ParkedId, ReturnType<typeof parkedGeometry>>();
   private water: Mesh[] = [];
   private lastFocus = v(1e9, 0);
@@ -299,10 +298,15 @@ export class CityMesh {
     field(merge([at(box(0.5, 0.09, 1.8, C.wood, 0.03), 0, 0.5, 0), at(box(0.08, 0.4, 1.8, C.wood, 0.03), -0.26, 0.8, 0), at(box(0.4, 0.45, 0.1, C.ink), 0, 0.25, 0.7), at(box(0.4, 0.45, 0.1, C.ink), 0, 0.25, -0.7)]), of('bench').map((p) => inst(p)), 10, flatMat);
 
     // Passants.
-    ANIMALS.forEach((a, i) => {
-      const f = new Field(fullGeometry(a.id), flatMat, L.walkers.filter((q) => q.kind % 4 === i).map((q) => ({ m: compose(q.at.x, 0.12, q.at.z, -q.theta, 0.95), x: q.at.x, z: q.at.z })), 14);
-      this.walkers.push(f); this.group.add(f.mesh);
-    });
+    const crowd = (g: BufferGeometry, m: Material, cap: number): InstancedMesh => {
+      const q = new InstancedMesh(g, m, cap); q.instanceMatrix.setUsage(DynamicDrawUsage); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.count = 0; this.group.add(q); return q;
+    };
+    for (const a of ANIMALS) { this.walkers.push(crowd(fullGeometry(a.id, 0.6), flatMat, 20)); this.drivers.push(crowd(headGeometry(a.id, 0.6), flatMat, 24)); }
+    for (const id of Object.keys(PARKED) as ParkedId[]) {
+      const g = this.geo(id), body = crowd(g.paint, mats.body, 24);
+      body.setColorAt(0, new Color('#fff'));
+      this.traffic.set(id, [body, crowd(g.trim, mats.trim, 24)]);
+    }
 
     // Causses autour de la ville.
     const hr = rng(3), hills: BufferGeometry[] = [];
@@ -327,16 +331,21 @@ export class CityMesh {
     return grp;
   }
 
+  private geo(id: ParkedId): ReturnType<typeof parkedGeometry> {
+    let g = this.carGeo.get(id);
+    if (!g) { g = parkedGeometry(id); this.carGeo.set(id, g); }
+    return g;
+  }
+
   setParked(cars: ParkedCar[]): void {
     for (const f of this.carFields) { this.group.remove(f.mesh); f.mesh.dispose(); }
     this.carFields = [];
     for (const id of Object.keys(PARKED) as ParkedId[]) {
       const list = cars.filter((c) => c.kind === id);
       if (!list.length) continue;
-      let geo = this.carGeo.get(id);
-      if (!geo) { geo = parkedGeometry(id); this.carGeo.set(id, geo); }
+      const geo = this.geo(id);
       const items = list.map((c) => ({ m: compose(c.c.x, 0, c.c.z, -c.theta), x: c.c.x, z: c.c.z, color: new Color(id === 'van' && c.color % 2 ? '#f7efe4' : CARS[c.color % CARS.length]) }));
-      const a = new Field(geo.paint, this.mats.body, items, 40), b = new Field(geo.trim, this.mats.trim, items.map(({ m, x, z }) => ({ m, x, z })), 40);
+      const a = new Field(geo.paint, this.mats.body, items, 70), b = new Field(geo.trim, this.mats.trim, items.map(({ m, x, z }) => ({ m, x, z })), 70);
       this.carFields.push(a, b); this.group.add(a.mesh, b.mesh);
     }
     this.lastFocus = v(1e9, 0);
@@ -345,14 +354,35 @@ export class CityMesh {
   update(focus: V2, radius: number, t: number, joy: number): void {
     if (dist(focus, this.lastFocus) > 4) {
       this.lastFocus = { ...focus };
-      for (const f of [...this.fields, ...this.carFields, ...this.walkers]) f.update(focus, radius);
+      for (const f of [...this.fields, ...this.carFields]) f.update(focus, radius);
     }
-    const m = new Matrix4(), hop = new Matrix4();
-    for (const w of this.walkers) w.animate((base, i) => {
-      const y = joy > 0 ? Math.abs(Math.sin(t * 9 + i)) * 0.45 * joy : Math.max(0, Math.sin(t * 2.2 + i * 1.7)) * 0.03;
-      return m.copy(base).premultiply(hop.makeTranslation(0, y, 0));
-    });
+    this.drawLife(focus, radius, t, joy);
     for (const w of this.water) { w.position.x = Math.sin(t * 0.35) * 0.9; w.position.z = Math.cos(t * 0.3) * 0.5; }
+  }
+
+  private drawLife(f: V2, radius: number, t: number, joy: number): void {
+    const near = (p: V2) => Math.abs(p.x - f.x) < radius && Math.abs(p.z - f.z) < radius;
+    const m = new Matrix4(), tilt = new Matrix4();
+    const all = [...this.walkers, ...this.drivers, ...[...this.traffic.values()].flat()];
+    for (const q of all) q.count = 0;
+    const push = (q: InstancedMesh, mat: Matrix4, color?: Color) => { if (q.count >= q.instanceMatrix.count) return; q.setMatrixAt(q.count, mat); if (color) q.setColorAt(q.count, color); q.count++; };
+    for (const w of this.life?.walkers ?? []) {
+      if (!near(w)) continue;
+      // Démarche de peluche : on se dandine en marchant, on respire à l'arrêt, on saute de joie.
+      const y = joy > 0 ? Math.abs(Math.sin(t * 9 + w.phase)) * 0.45 * joy : w.going ? Math.abs(Math.sin(w.phase)) * 0.07 : 0;
+      m.copy(compose(w.x, (w.cross && w.cross.t > 1.4 && w.cross.t < 7 ? 0.01 : 0.13) + y, w.z, -w.theta, w.size));
+      if (w.going) m.multiply(tilt.makeRotationX(Math.sin(w.phase) * 0.11));
+      push(this.walkers[w.animal], m);
+    }
+    for (const c of this.life?.cars ?? []) {
+      if (!near(c)) continue;
+      m.copy(compose(c.x, 0, c.z, -c.theta));
+      const [body, trim] = this.traffic.get(c.kind)!;
+      push(body, m, CAR_COLORS[c.color % CAR_COLORS.length]); push(trim, m);
+      m.multiply(tilt.makeTranslation(c.kind === 'van' ? 1.15 : -0.05, PARKED[c.kind].height - (c.kind === 'van' ? 0.12 : 0.06), -0.2));
+      push(this.drivers[c.animal], m);
+    }
+    for (const q of all) { q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
   }
 }
 function insideRegion(p: V2, ring: V2[]): boolean {

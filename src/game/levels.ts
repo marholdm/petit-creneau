@@ -127,11 +127,12 @@ function inBay(b: Slot, kind: ParkedId, rand: () => number): ParkedCar {
 }
 
 /** Balade libre : toutes les bandes sont garnies, avec des trous de tailles variées. */
-export function buildFree(seed: number): { parked: ParkedCar[]; obstacles: Obstacle[]; slots: Slot[] } {
+export function buildFree(seed: number, skip: (id: string, road: string) => boolean = () => false): { parked: ParkedCar[]; obstacles: Obstacle[]; slots: Slot[] } {
   const rand = rng(seed);
   const parked: ParkedCar[] = [];
   const slots: Slot[] = [];
   for (const strip of STRIPS) {
+    if (skip(strip.id, strip.road)) continue;
     const f = stripFrame(strip.id);
     if (strip.kind === 'parallel') {
       let e = strip.from + 0.3;

@@ -384,6 +384,7 @@ export class App {
   tick(dt: number, now = performance.now()): void {
     const s = this.session, st = save.settings;
     let braking = false;
+    if (this.screen === 'play' || this.screen === 'home' || this.screen === 'result') { s.live(dt); this.view.city.life = s.life; }
     if (this.screen === 'play') {
       this.acc += dt;
       const STEP = 1 / 120;

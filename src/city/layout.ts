@@ -169,7 +169,6 @@ export interface House { c: V2; theta: number; w: number; d: number; floors: num
 export interface Prop { kind: 'tree' | 'lamp' | 'bollard' | 'bench' | 'planter' | 'bush' | 'cone'; at: V2; theta: number; size: number }
 export interface Obstacle { poly: Poly; box: Box; tag: string }
 export interface ParkedCar { kind: ParkedId; c: V2; theta: number; color: number }
-export interface Walker { at: V2; theta: number; kind: number }
 
 export interface Layout {
   roadLines: { road: Road; line: Poly }[];
@@ -185,7 +184,8 @@ export interface Layout {
   parapets: [V2, V2][];
   houses: House[];
   props: Prop[];
-  walkers: Walker[];
+  /** Lignes que suivent les passants, au milieu des trottoirs. */
+  walk: Poly[];
   obstacles: Obstacle[];
 }
 
@@ -382,24 +382,10 @@ export function cityLayout(): Layout {
   }
   place('tree', v(ROUNDABOUT.c.x, ROUNDABOUT.c.z), 0, 1.5, 0.35);
 
-  // 7. Petits passants sur les trottoirs.
-  const walkers: Walker[] = [];
-  for (const { road: r, line } of roadLines) {
-    const pts = r.closed ? [...line, line[0]] : line;
-    for (let i = 0; i < pts.length - 1; i++) {
-      if (rand() > 0.3) continue;
-      const a = pts[i], b = pts[i + 1], d = norm(sub(b, a)), side = rand() < 0.5 ? 1 : -1, nn = mul(right(d), side);
-      for (let q = r.hw + 1.3; q < r.hw + 8; q += 0.3) {
-        const c = add(mul(add(a, b), 0.5), mul(nn, q));
-        if (canPlace(c, 1.25, 2.2)) { walkers.push({ at: c, theta: angleOf(mul(nn, -1)) + (rand() - 0.5), kind: Math.floor(rand() * 1e6) }); spots.push(c); add2(circlePoly(c, 0.3, 8), 'passant'); break; }
-      }
-    }
-  }
-
   cached = {
     roadLines, road, oldTown: toRegions(oldTown), kerb: toRegions(kerbBand), pavement: toRegions(pavement),
     grass: toRegions(outside), paved: toRegions(inside), roadRegions: toRegions(road), river: toRegions(water),
-    parapets, houses, props, walkers, obstacles,
+    parapets, houses, props, walk: offset(road, 1.7), obstacles,
   };
   return cached;
 }

@@ -6,6 +6,7 @@ import type { Obstacle } from '../city/layout.ts';
 export class World implements Surroundings {
   private grid = new Map<number, Obstacle[]>();
   private dynamic: Obstacle[] = [];
+  private moving: Obstacle[] = [];
   private roadIdx: RingIndex;
   private static CELL = 8;
 
@@ -19,12 +20,15 @@ export class World implements Surroundings {
       for (let j = Math.floor(b.minZ / C); j <= Math.floor(b.maxZ / C); j++) f(i * 4096 + j);
   }
   /** Obstacles propres au niveau en cours (voitures garées, cônes…). */
-  setDynamic(list: Obstacle[]): void { this.dynamic = list; }
+  setDynamic(list: Obstacle[]): void { this.dynamic = list; this.moving = []; }
+  /** Voitures qui roulent et passants. */
+  setMoving(list: Obstacle[]): void { this.moving = list; }
 
   near(box: Box): Obstacle[] {
     const out = new Set<Obstacle>();
     this.each(box, (k) => { for (const o of this.grid.get(k) ?? []) if (boxesTouch(o.box, box)) out.add(o); });
     for (const o of this.dynamic) if (boxesTouch(o.box, box)) out.add(o);
+    for (const o of this.moving) if (boxesTouch(o.box, box)) out.add(o);
     return [...out];
   }
   hit(body: Poly): { tag: string; at: V2 } | null {

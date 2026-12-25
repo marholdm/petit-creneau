@@ -4,6 +4,9 @@ import { inspect, score, type ParkingReport, type Score } from '../core/parking.
 import { Vehicle, type CarEvent, type Gear, type Pose } from '../core/vehicle.ts';
 import type { World } from '../core/world.ts';
 import type { ParkedCar, Slot } from '../city/layout.ts';
+import { STRIPS } from '../city/plan.ts';
+import { onStrip, stripFrame } from '../city/layout.ts';
+import { Life, type PlayerState } from './life.ts';
 import { Coach } from './coach.ts';
 import type { Lesson } from './lessons.ts';
 import { buildFree, buildScene, type LevelDef, type Scene } from './levels.ts';
@@ -16,7 +19,7 @@ export interface Radar { front: number; rear: number }
 /** Une partie en cours : la voiture, le décor, le compte des coups et des chocs. */
 export class Session {
   readonly car: Vehicle;
-  readonly scene: Scene;
+  scene: Scene;
   readonly parked: ParkedCar[];
   coach: Coach | null = null;
   pilot: Autopilot | null = null;
@@ -30,6 +33,7 @@ export class Session {
   /** Déplacement de la dernière image, pour faire tourner les roues. */
   ds = 0;
   accel = 0;
+  life: Life;
   readonly goal: Goal;
   readonly spec: CarSpec;
   private readonly world: World;
@@ -48,13 +52,28 @@ export class Session {
       this.scene = { slot: null, noseIn: true, spawn, parked: f.parked, obstacles: f.obstacles, heading: spawn.theta, side: 1 };
     } else {
       this.scene = goal.kind === 'level' ? buildScene(goal.def) : goal.lesson.scene(this.spec);
-      this.parked = this.scene.parked;
+      // Le reste de la ville est garni aussi, sauf la bande de l'exercice (et tout le parking Jean Jaurès s'il sert).
+      const c = this.scene.slot?.c ?? this.scene.spawn, used = nearestStrip(c);
+      const rest = buildFree(goal.kind === 'level' ? 11 : 12, (id, road) => id === used.id || (used.road === 'jaures' && road === 'jaures'));
+      this.parked = [...this.scene.parked, ...rest.parked];
+      this.scene = { ...this.scene, obstacles: [...this.scene.obstacles, ...rest.obstacles] };
     }
     this.slot = this.scene.slot;
     world.setDynamic(this.scene.obstacles);
     this.car.reset(this.scene.spawn, 'P');
     if (goal.kind === 'lesson') this.coach = new Coach(goal.lesson, this.car, this.scene);
+    this.life = this.populate(goal.kind === 'lesson');
   }
+  private get player(): PlayerState { return { body: this.car.body, centre: this.car.centre, speed: this.car.speed, gear: this.car.gear }; }
+  /** En balade, ça circule partout. En niveau, seulement sur la voie d'en face. En leçon et en démo, la rue est calme. */
+  private populate(calm: boolean): Life {
+    if (this.goal.kind === 'free') return new Life(this.player, { cars: 20, walkers: 40 });
+    const a = this.scene.spawn, b = this.scene.slot?.c ?? a, far = calm ? 16 : 2.6;
+    const lane = this.scene.slot ? Array.from({ length: 13 }, (_, i) => { const t = -0.3 + i * 0.15, d = dirOf(this.scene.heading), l = (b.x - a.x) * d.x + (b.z - a.z) * d.z; return { x: a.x + d.x * l * t, z: a.z + d.z * l * t }; }) : [a];
+    return new Life(this.player, { cars: 14, walkers: 36, quiet: lane, quietDist: far });
+  }
+  /** Fait vivre la rue ; appelé une fois par image. */
+  live(dt: number): void { this.life.update(dt, this.player); this.world.setMoving(this.life.obstacles()); }
   get par(): number { return this.goal.kind === 'level' ? parFor(this.goal.def, this.spec.id) : 3; }
   get creepAllowed(): boolean { return this.goal.kind !== 'lesson' && !this.pilot; }
 
@@ -62,6 +81,7 @@ export class Session {
     if (this.goal.kind !== 'level') return;
     this.car.reset(this.scene.spawn, 'P');
     this.bumps = this.kerbs = this.moves = 0; this.runDir = 0; this.runLen = 0; this.started = false;
+    this.life = this.populate(true);
     this.pilot = new Autopilot(this.car, demoFor(this.goal.def, this.spec.id));
   }
 
@@ -143,6 +163,12 @@ export class Session {
   freed(): void { this.bumps = this.kerbs = this.moves = 0; this.started = false; this.runDir = 0; this.runLen = 0; }
   /** Retire une place réussie de la balade. */
   take(s: Slot): void { this.free = this.free.filter((q) => q !== s); }
+}
+
+function nearestStrip(c: V2): { id: string; road: string } {
+  let best = STRIPS[0], bd = Infinity;
+  for (const s of STRIPS) { const f = stripFrame(s.id); for (let t = s.from; t <= s.to; t += 2) { const d = dist(c, onStrip(f, t, f.kerb - f.depth / 2)); if (d < bd) { bd = d; best = s; } } }
+  return best;
 }
 
 /** Schéma vu de dessus d'un niveau, pour les cartes du menu. */

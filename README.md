@@ -17,6 +17,15 @@ npm run build:single # une seule page HTML autonome dans dist-single/
 
 Il n'y a ni serveur ni compte : `dist/` se dépose tel quel sur n'importe quel hébergement statique. La progression est gardée dans le navigateur (`localStorage`).
 
+## Mettre en ligne
+
+Le site se déploie sur Vercel sans réglage (Vite est détecté, le dossier publié est `dist`) :
+
+```bash
+npx vercel --prod
+npx vercel domains add creneau.marhold.fr
+```
+
 ## Commandes
 
 | | Clavier | Souris et doigts |
@@ -60,6 +69,7 @@ Les places suivent les dimensions usuelles de la norme NF P91-100 (2,30 m sur 5 
 - `src/core` : géométrie, cotes, modèle de voiture, collisions, notation. Aucun affichage, testable seul.
 - `src/city` : plan de la ville (`plan.ts`, en mètres) et tout ce qui en découle, trottoirs, maisons, arbres (`layout.ts`).
 - `src/game` : niveaux, leçons, monitrice, démos, déroulé d'une partie.
+- `src/game/life.ts` : voitures qui roulent et passants. Ils suivent des circuits (`LOOPS` et `ZEBRAS` dans `plan.ts`), restent autour du joueur et le laissent toujours manœuvrer. En leçon et en démo, la rue reste calme.
 - `src/render` : Three.js. `cutaway.ts` coupe les maisons qui cachent la rue, façon maison de poupée.
 - `src/ui` : tableau de bord et styles.
 
