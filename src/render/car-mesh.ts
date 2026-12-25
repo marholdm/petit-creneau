@@ -85,10 +85,10 @@ function face(s: Shape): BufferGeometry[] {
     out.push(at(ball(0.13, 0.13, 0.16, C.cream, 14), s.front - 0.2, s.nose + 0.02, d * (hw - 0.2)));
     out.push(at(ball(0.06, 0.07, 0.075, C.ink, 10), s.front - 0.105, s.nose + 0.02, d * (hw - 0.2)));
     out.push(at(ball(0.02, 0.025, 0.025, '#ffffff', 8), s.front - 0.05, s.nose + 0.05, d * (hw - 0.2) - 0.02));
-    out.push(at(ball(0.09, 0.055, 0.07, C.cream, 10), s.windshield - 0.12, s.belt + 0.05, d * (Math.max(...s.outline.map((p) => p.z)) + 0.05)));
+    out.push(at(ball(0.07, 0.075, 0.12, C.ink, 10), s.windshield - 0.2, s.belt + 0.04, d * (Math.max(...s.outline.map((p) => p.z)) + 0.02)));
   }
-  const mouth = capsule(0.045, 0.42, C.ink, 8); mouth.rotateX(Math.PI / 2);
-  out.push(at(mouth, s.front - 0.055, s.nose - 0.22, 0));
+  const mouth = capsule(0.055, 0.46, C.ink, 8); mouth.rotateX(Math.PI / 2);
+  out.push(at(mouth, s.front - 0.028, s.nose - 0.16, 0));
   return out;
 }
 
@@ -151,7 +151,7 @@ export class PlayerCar {
     const tex = plateTexture('MH 048 LT');
     for (const [x, r] of [[s.front - 0.005, Math.PI / 2], [s.back + 0.0, -Math.PI / 2]] as const) {
       const pl = new Mesh(new PlaneGeometry(0.52, 0.13), new MeshBasicMaterial({ map: tex }));
-      pl.position.set(x, r > 0 ? 0.33 : 0.52, 0); pl.rotation.y = r; this.bodyGroup.add(pl);
+      pl.position.set(x + (r > 0 ? 0.012 : -0.012), r > 0 ? 0.34 : 0.52, 0); pl.rotation.y = r; this.bodyGroup.add(pl);
     }
     // Toit ouvrant.
     const rim = new Mesh(box(0.98, 0.05, 0.98, C.ink, 0.024), env.trim); rim.position.set(0.86, s.height + 0.0, -0.18);
