@@ -4,7 +4,7 @@ import { SPECS } from './core/car-spec.ts';
 import { deg, wrap, clamp } from './core/geometry.ts';
 import { ANIMALS, type AnimalId } from './render/animals.ts';
 import { C, PLAYER_COLORS } from './render/palette.ts';
-import { View, isoAzimuth, topAzimuth, type Frame } from './render/view.ts';
+import { View, isoAzimuth, topAzimuth, type Frame, type Mode } from './render/view.ts';
 import { LEVELS, type LevelDef } from './game/levels.ts';
 import { LESSONS, type Lesson, type Step } from './game/lessons.ts';
 import { Session, sketch, type Goal } from './game/session.ts';
@@ -33,6 +33,8 @@ export class App {
   private senseAt = 0;
   private spin = 0; // rotation de caméra choisie à la main
   private freeAz = 0;
+  private busy = false; // passage en vue conducteur en préparation
+  private readonly curtain = h('div', { class: 'curtain', role: 'status' }, h('i', { html: icon.seat }), h('b', {}, 'Tu t’installes au volant…'));
   private turning = false; // tête en train de tourner au clavier
   private toastAt = 0;
   private finishing = 0;
@@ -61,7 +63,7 @@ export class App {
     this.view.setPlayer(SPECS[save.settings.tyres], this.colorHex, save.animal);
     this.session = new Session({ kind: 'level', def: LEVELS[1] }, save.settings.tyres, this.world);
     this.hud = this.buildHud();
-    ui.append(this.hud, this.layer, this.toastEl);
+    ui.append(this.hud, this.layer, this.toastEl, this.curtain);
     this.dash.onKey = (k) => this.key(k);
     this.dash.onGear = (g) => { if (g === 'P') this.parkPressed(); };
     this.bindCamera(canvas);
@@ -314,9 +316,28 @@ export class App {
     );
   }
   private quit(): void { delete this.ui.dataset.demo; const k = this.session.goal.kind; if (k === 'level') this.levels(); else if (k === 'lesson') this.lessons(); else this.home(); }
+  /** Premier passage au volant : un rideau le temps que tout soit prêt. */
+  private async enter(): Promise<void> {
+    const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+    this.busy = true; this.dash.release(); this.curtain.classList.add('on');
+    const shown = new Promise((ok) => setTimeout(ok, 650));
+    try {
+      await frame(); await frame();
+      await this.view.warm();
+      this.setView('cabin');
+      for (let i = 0; i < 4; i++) { this.tick(0); this.view.render(); await frame(); }
+      await shown;
+    } finally { this.last = 0; this.busy = false; this.curtain.classList.remove('on'); }
+  }
   toggleView(): void {
+    if (this.busy) return;
     const next = { iso: 'top', top: 'cabin', cabin: 'iso', menu: 'iso' } as const;
-    this.view.mode = next[this.view.mode]; this.spin = 0; this.view.cabin.look = 0; this.aim(); this.syncButtons(); this.layout();
+    const to = next[this.view.mode];
+    if (to === 'cabin' && !this.view.cabin.ready && !this.manual) void this.enter(); else this.setView(to);
+  }
+  private setView(mode: Mode): void {
+    if (mode === 'cabin') this.view.cabin.ready = true;
+    this.view.mode = mode; this.spin = 0; this.view.cabin.look = 0; this.aim(); this.syncButtons(); this.layout();
     if (this.view.mode === 'cabin') this.toast(matchMedia('(hover: hover)').matches ? `Tourne la tête avec ${this.dash.lookKey} et E, ou en glissant` : 'Glisse pour tourner la tête');
   }
   /** Tourne la caméra ; au volant : regarde derrière, ou revient devant si la tête est tournée. */
@@ -349,6 +370,7 @@ export class App {
     this.btnSound.innerHTML = save.settings.sound ? icon.sound : icon.mute;
   }
   private key(k: string): void {
+    if (this.busy) return;
     if (k === 'Escape') { if (this.screen === 'play') this.quit(); else if (this.screen !== 'home') this.home(); }
     if (this.screen !== 'play') return;
     if (k === 'v') this.toggleView();
@@ -399,7 +421,7 @@ export class App {
 
   private loop(t: number): void {
     requestAnimationFrame((q) => this.loop(q));
-    if (this.manual) return;
+    if (this.manual || this.busy) return;
     const real = this.last ? (t - this.last) / 1000 : 1 / 60, dt = Math.min(0.05, real);
     this.last = t;
     if (real < 0.4) this.pace += (real - this.pace) * 0.03;

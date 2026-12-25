@@ -32,7 +32,7 @@ export class View {
   aids!: Aids;
   cabin!: Cabin;
   private wasInside = false;
-  private readonly haze = new Fog('#bfe3f7', 45, 125);
+  private readonly haze = new Fog('#bfe3f7', 1e6, 2e6);
   readonly beacon = new Beacon();
   mode: Mode = 'iso';
   /** Azimut voulu de la caméra (radians, de la cible vers la caméra). */
@@ -73,6 +73,8 @@ export class View {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.background = new Color(C.sky);
+    // Toujours là, mais repoussée à l'infini hors de l'habitacle : l'ajouter en route recompilerait tous les shaders.
+    this.scene.fog = this.haze;
     const pm = new PMREMGenerator(this.renderer);
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     const carPaint = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.3, envMap: env, envMapIntensity: 0.55 });
@@ -221,7 +223,7 @@ export class View {
     const inside = this.mode === 'cabin';
     if (inside !== this.wasInside) {
       this.wasInside = inside; this.car.inside(inside); this.aids.inside = inside; this.city.refresh();
-      this.scene.fog = inside ? this.haze : null; this.scene.background = inside ? this.haze.color : new Color(C.sky);
+      this.haze.near = inside ? 45 : 1e6; this.haze.far = inside ? 125 : 2e6; this.scene.background = inside ? this.haze.color : new Color(C.sky);
       this.fresh = true;
     }
     if (inside) { this.car.cockpit.turn(f.wheel); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
@@ -263,6 +265,11 @@ export class View {
     this.sun.target.position.set(this.focus.x, 0, this.focus.z);
     const r = this.mode === 'cabin' ? 30 : clamp(diag * 0.62, 14, 60), sc = this.sun.shadow.camera;
     if (Math.abs(sc.right - r) > 0.5) { sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix(); }
+  }
+  /** Prépare la vue conducteur sans bloquer la page. */
+  async warm(): Promise<void> {
+    const r = this.renderer, all = Promise.all([r.compileAsync(this.scene, this.cabin.cam), this.cabin.warm(r)]);
+    await Promise.race([all, new Promise((ok) => setTimeout(ok, 5000))]);
   }
   private fresh = false;
   render(): void {

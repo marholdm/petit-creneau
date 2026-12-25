@@ -1,5 +1,5 @@
 import {
-  Group, HalfFloatType, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  Group, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget,
   type BufferGeometry, type Material, type WebGLRenderer,
 } from 'three';
 import type { CarSpec } from '../core/car-spec.ts';
@@ -62,6 +62,8 @@ export class Cabin {
   readonly cam = new PerspectiveCamera(60, 1, 0.12, 260);
   /** Tête tournée, en radians : positif vers la droite. */
   look = 0;
+  /** Déjà affiché une fois : plus rien à préparer. */
+  ready = false;
   private yaw = 0;
   private readonly rear = new PerspectiveCamera(30, 1, 0.08, 200);
   private readonly targets: WebGLRenderTarget[];
@@ -73,7 +75,9 @@ export class Cabin {
 
   constructor(s: CarSpec) {
     this.spec = mirrors(s);
-    this.targets = this.spec.map((m) => new WebGLRenderTarget(m.aspect > 2 ? 520 : 400, m.aspect > 2 ? 168 : 333, { type: HalfFloatType, samples: 4 }));
+    this.targets = this.spec.map((m) => new WebGLRenderTarget(m.aspect > 2 ? 520 : 400, m.aspect > 2 ? 168 : 333, { colorSpace: SRGBColorSpace, internalFormat: 'RGBA8', samples: 4 }));
+    // Même sortie que l'écran, donc mêmes shaders : sinon three.js en recompile un jeu complet pour les rétros, et l'image se fige.
+    for (const t of this.targets) (t as WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.glass = this.targets.map((t) => {
       const q = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({
         transparent: true, depthTest: false, depthWrite: false, side: 2,
@@ -84,9 +88,8 @@ export class Cabin {
           float rr(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
           void main(){ vec2 p = (vUv - 0.5) * size; float r = min(size.x, size.y) * 0.26;
             float d = rr(p, size * 0.5 - 1.0, r), k = rr(p, size * 0.5 - 6.0, r - 5.0);
-            vec3 c = mix(texture2D(map, vec2(1.0 - vUv.x, vUv.y)).rgb, vec3(0.0203, 0.0168, 0.1144), smoothstep(-0.8, 0.8, k));
+            vec3 c = mix(texture2D(map, vec2(1.0 - vUv.x, vUv.y)).rgb, vec3(0.149, 0.137, 0.373), smoothstep(-0.8, 0.8, k));
             gl_FragColor = vec4(c, 1.0 - smoothstep(-0.8, 0.8, d));
-            #include <colorspace_fragment>
           }`,
       }));
       q.frustumCulled = false; this.overlay.add(q);
@@ -115,6 +118,8 @@ export class Cabin {
     c.position.copy(from); c.up.set(0, 1, 0); c.lookAt(to); c.updateMatrixWorld();
   }
 
+  /** Prépare les shaders propres aux rétros. */
+  warm(r: WebGLRenderer): Promise<unknown> { return r.compileAsync(this.overlay, this.flatCam); }
   /** Un rétro par image, à tour de rôle : trois reflets pour le prix d'un. */
   reflect(r: WebGLRenderer, scene: Scene, body: Group, all = false): void {
     for (const i of all ? [0, 1, 2] : [this.turn = (this.turn + 1) % 3]) {
