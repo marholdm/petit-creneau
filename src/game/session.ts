@@ -34,6 +34,9 @@ export class Session {
   ds = 0;
   accel = 0;
   life: Life;
+  /** Clignotant : -1 à gauche, 1 à droite. */
+  blink: -1 | 0 | 1 = 0;
+  private turned = false;
   readonly goal: Goal;
   readonly spec: CarSpec;
   private readonly world: World;
@@ -64,7 +67,9 @@ export class Session {
     if (goal.kind === 'lesson') this.coach = new Coach(goal.lesson, this.car, this.scene);
     this.life = this.populate(goal.kind === 'lesson');
   }
-  private get player(): PlayerState { return { body: this.car.body, centre: this.car.centre, speed: this.car.speed, gear: this.car.gear }; }
+  private get player(): PlayerState { return { body: this.car.body, centre: this.car.centre, speed: this.car.speed, gear: this.car.gear, theta: this.car.pose.theta, blink: this.blink }; }
+  /** Même côté une deuxième fois : on l'éteint. */
+  signal(side: -1 | 1): void { this.blink = this.blink === side ? 0 : side; this.turned = false; }
   /** En balade, ça circule partout. En niveau, seulement sur la voie d'en face. En leçon et en démo, la rue est calme. */
   private populate(calm: boolean): Life {
     if (this.goal.kind === 'free') return new Life(this.player, { cars: 20, walkers: 40 });
@@ -86,7 +91,7 @@ export class Session {
   }
 
   step(dt: number, input: { wheelTarget: number; throttle: number; brake: number; gear: Gear }, creep: boolean): CarEvent[] {
-    const before = this.car.odometer, v0 = this.car.speed, th = this.car.pose;
+    const before = this.car.odometer, v0 = this.car.speed, th = this.car.pose, g0 = this.car.gear;
     let ev: CarEvent[] = [];
     if (this.pilot) {
       const c = this.pilot.tick(dt), max = 300 * dt;
@@ -102,6 +107,13 @@ export class Session {
     this.ds += signed;
     this.accel += ((this.car.speed - v0) / dt - this.accel) * Math.min(1, dt * 8);
     this.count(signed);
+    // Comme en vrai : il s'arrête tout seul après un virage. En manœuvre, il reste jusqu'au P.
+    if (this.blink) {
+      const w = this.car.wheelDeg * this.blink;
+      if (w > 120) this.turned = true;
+      if (this.car.gear === 'P' && g0 !== 'P') this.blink = 0;
+      else if (this.turned && w < 30 && this.car.speed > 2) this.blink = 0;
+    }
     for (const e of ev) { if (e.type === 'bump') this.bumps++; else this.kerbs++; }
     return ev;
   }

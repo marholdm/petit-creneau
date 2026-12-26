@@ -3,6 +3,9 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import type { CarSpec } from '../core/car-spec.ts';
 import { rad } from '../core/geometry.ts';
 import { at, ball, box, cyl, merge, paint } from './geo.ts';
+import type { V2 } from '../core/geometry.ts';
+import type { Pose } from '../core/vehicle.ts';
+import { Gps } from './gps.ts';
 import { C } from './palette.ts';
 
 /** Matières de l'habitacle : plastique sombre en haut, tissu et garnitures plus clairs. */
@@ -29,6 +32,8 @@ export class Cockpit {
   readonly group = new Group();
   private readonly wheel = new Group();
   private readonly dials = screen(0.31, 0.105, 620);
+  private readonly nav = screen(0.2, 0.115, 480);
+  private readonly gps = new Gps(this.nav.g);
   private shown = '';
 
   constructor(s: CarSpec, mat: Material) {
@@ -158,19 +163,21 @@ export class Cockpit {
     // Compteurs et écran central, allumés.
     const face = (m: Mesh, x: number, y: number, z: number, lean: number) => { m.rotation.order = 'YXZ'; m.rotation.set(-lean, -Math.PI / 2, 0); m.position.set(x, y, z); this.group.add(m); };
     face(this.dials.mesh, 1.655, 0.963, D, 0.3);
-    const nav = screen(0.2, 0.115, 480); face(nav.mesh, 1.6495, 0.944, M, -0.07); this.map(nav.g); nav.tex.needsUpdate = true;
+    face(this.nav.mesh, 1.6495, 0.944, M, -0.07);
     this.set(0, 0, 'P');
     this.group.visible = false;
   }
 
-  set(deg: number, kmh: number, gear: string): void {
+  set(deg: number, kmh: number, gear: string, blink = 0): void {
     this.wheel.rotation.z = -rad(deg);
-    const v = Math.round(Math.abs(kmh)), key = `${v}${gear}`;
+    const v = Math.round(Math.abs(kmh)), key = `${v}${gear}${blink}`;
     if (key === this.shown) return;
-    this.shown = key; this.drawDials(v, gear); this.dials.tex.needsUpdate = true;
+    this.shown = key; this.drawDials(v, gear, blink); this.dials.tex.needsUpdate = true;
   }
+  /** Position sur le GPS, et place à prendre s'il y en a une. */
+  locate(p: Pose, goal: V2 | null): void { if (this.gps.update(p, goal)) this.nav.tex.needsUpdate = true; }
   /** Deux cadrans : hybride à gauche, vitesse à droite, rapport au milieu. */
-  private drawDials(v: number, gear: string): void {
+  private drawDials(v: number, gear: string, blink: number): void {
     const g = this.dials.g, W = g.canvas.width, H = g.canvas.height, R = H * 0.44, cy = H * 0.52;
     g.fillStyle = '#14122e'; g.fillRect(0, 0, W, H); g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const dial = (cx: number, part: number, hue: string) => {
@@ -184,15 +191,11 @@ export class Cockpit {
     g.fillStyle = '#4fd1a5'; g.font = `600 30px ${FONT}`; g.fillText('ECO', W * 0.19, cy);
     g.fillStyle = '#ffffff'; g.font = `600 58px ${FONT}`; g.fillText(String(v), W * 0.81, cy - 3); g.font = `500 20px ${FONT}`; g.fillText('km/h', W * 0.81, cy + 38);
     g.fillStyle = C.lime; g.font = `600 84px ${FONT}`; g.fillText(gear, W * 0.5, cy - 12); g.fillStyle = '#a7a1dc'; g.font = `500 24px ${FONT}`; g.fillText('PRÊTE', W * 0.5, cy + 52);
-  }
-  private map(g: CanvasRenderingContext2D): void {
-    const W = g.canvas.width, H = g.canvas.height;
-    g.fillStyle = '#d5ecdf'; g.fillRect(0, 0, W, H); g.lineCap = 'round'; g.lineJoin = 'round';
-    const way = (pts: number[][], w: number, c: string) => { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.stroke(); };
-    way([[-0.1, 0.8], [0.3, 0.72], [0.7, 0.9], [1.1, 0.82]], 26, '#7cc8ea');
-    for (const p of [[[0.2, -0.1], [0.28, 0.4], [0.2, 0.7]], [[0.28, 0.4], [0.6, 0.32], [1.1, 0.4]], [[0.6, 0.32], [0.66, 0.85], [0.6, 1.1]], [[0.6, 0.32], [0.55, -0.1]], [[0.82, 0.36], [0.88, -0.1]]]) way(p, 17, '#ffffff');
-    way([[0.2, 0.7], [0.28, 0.4], [0.5, 0.345]], 9, '#4a44d4');
-    g.fillStyle = '#ff7a3d'; g.beginPath(); g.arc(W * 0.5, H * 0.345, 13, 0, 7); g.fill();
-    g.fillStyle = '#27235f'; g.fillRect(0, H - 48, W, 48); g.fillStyle = '#fff'; g.font = `600 27px ${FONT}`; g.textBaseline = 'middle'; g.fillText('Mende', 18, H - 23); g.textAlign = 'right'; g.fillText('8 °C', W - 18, H - 23);
+    // Témoins de clignotant, de part et d'autre du rapport.
+    for (const d of [-1, 1]) {
+      const x = W * 0.5 + d * 72, y = cy + 51;
+      g.fillStyle = blink === d ? '#4dff9d' : '#2c2858';
+      g.beginPath(); g.moveTo(x + d * 26, y); g.lineTo(x + d * 4, y - 19); g.lineTo(x + d * 4, y - 8); g.lineTo(x - d * 14, y - 8); g.lineTo(x - d * 14, y + 8); g.lineTo(x + d * 4, y + 8); g.lineTo(x + d * 4, y + 19); g.fill();
+    }
   }
 }

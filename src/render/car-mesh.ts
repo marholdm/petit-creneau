@@ -86,12 +86,14 @@ function face(s: Shape): BufferGeometry[] {
     out.push(at(ball(0.13, 0.13, 0.16, C.cream, 14), s.front - 0.2, s.nose + 0.02, d * (hw - 0.2)));
     out.push(at(ball(0.06, 0.07, 0.075, C.ink, 10), s.front - 0.105, s.nose + 0.02, d * (hw - 0.2)));
     out.push(at(ball(0.02, 0.025, 0.025, '#ffffff', 8), s.front - 0.05, s.nose + 0.05, d * (hw - 0.2) - 0.02));
-    out.push(at(ball(0.07, 0.075, 0.12, C.ink, 10), s.windshield - 0.2, s.belt + 0.04, d * (Math.max(...s.outline.map((p) => p.z)) + 0.02)));
   }
   const mouth = capsule(0.055, 0.46, C.ink, 8); mouth.rotateX(Math.PI / 2);
   out.push(at(mouth, s.front - 0.028, s.nose - 0.16, 0));
   return out;
 }
+
+/** Rétros vus du dehors. */
+const ears = (s: Shape): BufferGeometry[] => [-1, 1].map((d) => at(ball(0.07, 0.075, 0.12, C.ink, 10), s.windshield - 0.2, s.belt + 0.04, d * (Math.max(...s.outline.map((p) => p.z)) + 0.02)));
 
 function wheel(r: number, w: number, detail = 1): BufferGeometry {
   const parts = [cyl(r, r, w, '#2b2757', 14 + 8 * detail), cyl(r * 0.66, r * 0.66, w + 0.012, C.cream, 14 + 6 * detail), cyl(r * 0.2, r * 0.2, w + 0.03, '#8a83c9', 10)];
@@ -138,12 +140,16 @@ export class PlayerCar {
   readonly cockpit: Cockpit;
   private hatch!: Mesh;
   private closed!: Mesh;
+  private ears: Mesh;
   private open!: Mesh;
   private wheels: Group[] = [];
   private spin: Mesh[] = [];
-  private paintMat: MeshPhysicalMaterial;
+  readonly paintMat: MeshPhysicalMaterial;
   private brakeMat = new MeshBasicMaterial({ color: '#8f2430' });
   private reverseMat = new MeshBasicMaterial({ color: '#cfc9e8' });
+  /** Clignotants, à gauche puis à droite. */
+  private blinkMats = [0, 1].map(() => new MeshBasicMaterial({ color: '#8f5a35' }));
+  private lamps: Mesh[][] = [[], []];
   private roll = 0;
   private lean = { pitch: 0, roll: 0 };
   readonly spec: CarSpec;
@@ -155,17 +161,23 @@ export class PlayerCar {
     const { paint: p, trim } = shell(s, 2, '#ffffff');
     const bodyMesh = new Mesh(merge(p), this.paintMat);
     const trimMesh = new Mesh(merge([...trim, ...face(s)]), env.trim);
-    bodyMesh.castShadow = trimMesh.castShadow = true;
+    // Au volant, ceux de l'habitacle les remplacent (cabin.ts).
+    this.ears = new Mesh(merge(ears(s)), env.trim);
+    bodyMesh.castShadow = trimMesh.castShadow = this.ears.castShadow = true;
     bodyMesh.receiveShadow = true;
     // Vue de l'intérieur : même caisse, ouverte au-dessus de l'habitacle.
     const open = new Mesh(opened(bodyMesh.geometry), this.paintMat); open.receiveShadow = true; open.visible = false;
     this.closed = bodyMesh; this.open = open;
-    this.bodyGroup.add(bodyMesh, open, trimMesh);
+    this.bodyGroup.add(bodyMesh, open, trimMesh, this.ears);
     const hw = halfWidth(s.outline, s.back + 0.2);
     for (const d of [-1, 1]) {
       const tail = new Mesh(ball(0.07, 0.15, 0.1, '#ffffff', 12), this.brakeMat); tail.position.set(s.back + 0.075, 0.82, d * (hw - 0.1));
       const rev = new Mesh(ball(0.05, 0.05, 0.075, '#ffffff', 10), this.reverseMat); rev.position.set(s.back + 0.05, 0.58, d * (hw - 0.14));
       this.bodyGroup.add(tail, rev);
+      const i = d > 0 ? 1 : 0, lamp = (x: number, y: number, z: number, r: number) => { const m = new Mesh(ball(r * 0.7, r, r, '#ffffff', 10), this.blinkMats[i]); m.position.set(x, y, z); this.lamps[i].push(m); return m; };
+      this.bodyGroup.add(lamp(s.back + 0.08, 0.95, d * (hw - 0.07), 0.075));
+      // Masqués au volant avec les rétros, sinon ils dépassent du capot.
+      this.ears.add(lamp(s.front - 0.24, s.nose + 0.12, d * (halfWidth(s.outline, s.front - 0.3) - 0.03), 0.075), lamp(s.windshield - 0.14, s.belt + 0.06, d * (Math.max(...s.outline.map((p) => p.z)) + 0.08), 0.07));
     }
     const tex = plateTexture('MH 048 LT');
     for (const [x, r] of [[s.front - 0.005, Math.PI / 2], [s.back + 0.0, -Math.PI / 2]] as const) {
@@ -192,11 +204,11 @@ export class PlayerCar {
     }
   }
   /** Vue de l'intérieur : l'habitacle remplace le conducteur et le toit ouvrant. */
-  inside(on: boolean): void { this.cockpit.group.visible = on; this.hatch.visible = this.closed.visible = !on; this.open.visible = on; this.seat.visible = !on; }
+  inside(on: boolean): void { this.cockpit.group.visible = on; this.hatch.visible = this.closed.visible = this.ears.visible = !on; this.open.visible = on; this.seat.visible = !on; }
   setColor(hex: string): void { this.paintMat.color.set(hex); }
 
   /** steer : angle moyen des roues avant ; ds : distance parcourue depuis la dernière image. */
-  update(pose: { x: number; z: number; theta: number }, steer: number, ds: number, lights: { brake: boolean; reverse: boolean }, kerbs: boolean[], accel: number, dt: number): void {
+  update(pose: { x: number; z: number; theta: number }, steer: number, ds: number, lights: { brake: boolean; reverse: boolean; blink: number }, kerbs: boolean[], accel: number, dt: number): void {
     this.group.position.set(pose.x, 0, pose.z);
     this.group.rotation.y = -pose.theta;
     const a = ackermann(this.spec, steer);
@@ -206,6 +218,7 @@ export class PlayerCar {
     for (const m of this.spin) m.rotation.z = this.roll;
     this.brakeMat.color.set(lights.brake ? '#ff3b45' : '#a32c3b');
     this.reverseMat.color.set(lights.reverse ? '#ffffff' : '#c3bce0');
+    this.blinkMats.forEach((m, i) => { const on = lights.blink === (i ? 1 : -1); m.color.set(on ? '#ffa800' : '#8f5a35'); for (const q of this.lamps[i]) q.scale.setScalar(on ? 1.7 : 1); });
     const h = kerbs.map((k) => (k ? 0.12 : 0));
     this.wheels.forEach((w, i) => { w.position.y += (this.spec.tyreRadius + h[i] - w.position.y) * Math.min(1, dt * 14); });
     const pitch = Math.atan2((h[0] + h[1] - h[2] - h[3]) / 2, this.spec.wheelbase) + Math.max(-0.02, Math.min(0.02, accel * 0.008));
@@ -236,7 +249,7 @@ export function parkedGeometry(id: ParkedId): { paint: BufferGeometry; trim: Buf
   for (const x of ax) for (const d of [-1, 1]) trim.push(at(w.clone(), x, 0.31, d * (h - 0.1)));
   for (const d of [-1, 1]) trim.push(at(ball(0.06, 0.13, 0.09, '#d8404a', 8), back + 0.06, 0.8, d * (h - 0.22)));
   trim.push(at(box(0.02, 0.12, 0.5, '#fffdf6'), back + 0.02, 0.5, 0), at(box(0.02, 0.12, 0.5, '#fffdf6'), front - 0.02, 0.34, 0));
-  return { paint: merge(p), trim: merge([...trim, ...face(s)]) };
+  return { paint: merge(p), trim: merge([...trim, ...face(s), ...ears(s)]) };
 }
 
 export const trimMaterial = (): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness: 0.38, envMapIntensity: 0.6 });

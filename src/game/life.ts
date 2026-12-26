@@ -1,4 +1,4 @@
-import { bounds, circlePoly, dist, dot, norm, overlapDepth, rectPoly, right, rng, sub, v, type Poly, type V2 } from '../core/geometry.ts';
+import { bounds, circlePoly, dirOf, dist, dot, norm, overlapDepth, rectPoly, right, rng, sub, v, type Poly, type V2 } from '../core/geometry.ts';
 import { PARKED, type ParkedId } from '../core/car-spec.ts';
 import type { Gear } from '../core/vehicle.ts';
 import { cityLayout, fillet, obstacle, type Obstacle } from '../city/layout.ts';
@@ -41,6 +41,40 @@ export function trafficLanes(): Track[] {
   }));
 }
 
+/** Portion commune à deux voies : croisement ou tronc commun. a et b sur la voie, oa et ob sur l'autre. */
+interface Meet { a: number; b: number; other: number; oa: number; ob: number; same: boolean }
+let meets: Meet[][] | null = null;
+/** Écart signé le long d'une boucle de longueur L. */
+const along = (d: number, L: number): number => ((((d + L / 2) % L) + L) % L) - L / 2;
+/** Endroits où deux voies passent trop près pour que deux voitures s'y croisent. */
+function junctions(): Meet[][] {
+  if (meets) return meets;
+  const lanes = trafficLanes(), pts = lanes.map((t) => Array.from({ length: Math.floor(t.length) }, (_, s) => t.at(s)));
+  const out: Meet[][] = lanes.map(() => []);
+  for (let i = 0; i < lanes.length; i++) for (let j = i + 1; j < lanes.length; j++) {
+    const Lj = lanes[j].length, n = pts[i].length;
+    const near = pts[i].map((p) => { let k = -1, bd = 2.5; pts[j].forEach((q, m) => { if (Math.abs(q.x - p.x) < bd && Math.abs(q.z - p.z) < bd) { const d = dist(p, q); if (d < bd) { bd = d; k = m; } } }); return k; });
+    const first = near.indexOf(-1);
+    if (first < 0) continue;
+    let run: { a: number; len: number; lo: number; hi: number; from: number; last: number } | null = null;
+    const close = () => {
+      if (!run) return;
+      const same = run.last >= 0, a = run.a, oa = run.from + run.lo, ob = run.from + run.hi;
+      out[i].push({ a, b: a + run.len, other: j, oa, ob, same }); out[j].push({ a: oa, b: ob, other: i, oa: a, ob: a + run.len, same });
+      run = null;
+    };
+    for (let q = 1; q <= n; q++) {
+      const s = (first + q) % n, k = near[s];
+      if (k < 0) { close(); continue; }
+      if (run && Math.abs(along(k - run.from - run.last, Lj)) > 6) close();
+      if (!run) run = { a: s, len: 0, lo: 0, hi: 0, from: k, last: 0 };
+      else { run.len++; run.last += along(k - run.from - run.last, Lj); run.lo = Math.min(run.lo, run.last); run.hi = Math.max(run.hi, run.last); }
+    }
+    close();
+  }
+  return (meets = out);
+}
+
 interface Crossing { s: number; to: number; toS: number; a: V2; b: V2; mid: V2 }
 let walks: { tracks: Track[]; crossings: Crossing[][] } | null = null;
 function footpaths(): { tracks: Track[]; crossings: Crossing[][] } {
@@ -62,9 +96,15 @@ function footpaths(): { tracks: Track[]; crossings: Crossing[][] } {
 }
 
 export interface Mover { x: number; z: number; theta: number }
-export interface TrafficCar extends Mover { lane: number; s: number; speed: number; cruise: number; kind: ParkedId; color: number; animal: number; wait: number; far: boolean; poly: Poly }
+export interface TrafficCar extends Mover { lane: number; s: number; speed: number; cruise: number; kind: ParkedId; color: number; animal: number; wait: number; far: boolean; poly: Poly;
+  /** Voiture qui l'empêche d'avancer. */
+  by: TrafficCar | null;
+  /** Secondes de recul, puis d'attente, pour débloquer un carrefour. */
+  back: number; hold: number;
+  /** Laisse au joueur, clignotant allumé, la place de manœuvrer. */
+  letting: boolean }
 export interface Walker extends Mover { track: number; s: number; dir: 1 | -1; pace: number; animal: number; size: number; phase: number; going: boolean; wait: number; cross: { c: Crossing; t: number } | null; last: Crossing | null }
-export interface PlayerState { body: Poly; centre: V2; speed: number; gear: Gear }
+export interface PlayerState { body: Poly; centre: V2; speed: number; gear: Gear; theta?: number; /** Clignotant : -1 à gauche, 1 à droite. */ blink?: -1 | 0 | 1 }
 
 const KINDS: ParkedId[] = ['mini', 'citadine', 'citadine', 'break', 'van'];
 const NEAR = 24, FAR = 88;
@@ -89,7 +129,7 @@ export class Life {
       return true;
     }));
     if (this.open.length) for (let i = 0; i < opts.cars; i++) {
-      const c: TrafficCar = { x: 0, z: 0, theta: 0, lane: this.open[0], s: 0, speed: 5, cruise: 5.4 + this.rand() * 2, kind: KINDS[Math.floor(this.rand() * KINDS.length)], color: Math.floor(this.rand() * 8), animal: Math.floor(this.rand() * 4), wait: 0, far: false, poly: [] };
+      const c: TrafficCar = { x: 0, z: 0, theta: 0, lane: this.open[0], s: 0, speed: 5, cruise: 5.4 + this.rand() * 2, kind: KINDS[Math.floor(this.rand() * KINDS.length)], color: Math.floor(this.rand() * 8), animal: Math.floor(this.rand() * 4), wait: 0, far: false, poly: [], by: null, back: 0, hold: 0, letting: false };
       if (this.placeCar(c, player.centre, NEAR)) this.cars.push(c);
     }
     for (let i = 0; i < opts.walkers; i++) {
@@ -109,11 +149,15 @@ export class Life {
       c.lane = this.open[Math.floor(this.rand() * this.open.length)];
       c.s = this.rand() * trafficLanes()[c.lane].length;
       const p = this.pose(c), d = dist(p, f);
-      if (d < near || d > FAR || this.cars.some((o) => o !== c && dist(o, p) < 13) || this.walkers.some((w) => w.cross && dist(w, p) < 9)) continue;
-      Object.assign(c, p); c.speed = c.cruise * 0.7; c.wait = 0; c.poly = this.shape(c, p);
+      if (d < near || d > FAR || this.cars.some((o) => o !== c && dist(o, p) < 13) || this.walkers.some((w) => w.cross && dist(w, p) < 9) || this.atJunction(c)) continue;
+      Object.assign(c, p); c.speed = c.cruise * 0.7; c.wait = c.back = c.hold = 0; c.by = null; c.letting = false; c.poly = this.shape(c, p);
       return true;
     }
     return false;
+  }
+  private atJunction(c: TrafficCar): boolean {
+    const L = trafficLanes()[c.lane].length;
+    return junctions()[c.lane].some((m) => { const e = along(m.a - c.s, L); return e > -6 && e < 10; });
   }
   private placeWalker(w: Walker, f: V2, near: number): boolean {
     const { tracks } = footpaths();
@@ -138,7 +182,7 @@ export class Life {
   }
 
   /** Distance libre devant le pare-chocs, et ce qui la limite. */
-  private ahead(c: TrafficCar, look: number, player: PlayerState): { d: number; who: 'player' | 'car' | 'walker' | null } {
+  private ahead(c: TrafficCar, look: number, player: PlayerState): { d: number; who: 'player' | 'car' | 'walker' | null; car?: TrafficCar } {
     const k = PARKED[c.kind], nose = k.length / 2;
     const slow = Math.abs(player.speed) < 0.1 && player.gear === 'P';
     const cars = this.cars.filter((o) => o !== c && dist(o, c) < look + 9);
@@ -147,11 +191,64 @@ export class Life {
     if (!cars.length && !feet.length && !seePlayer) return { d: Infinity, who: null };
     for (let d = 0.5; d < look; d += 1) {
       const p = this.pose(c, c.s + nose + d), slice = (m: number) => rectPoly(p, p.theta, 1.1, k.width + 2 * m);
-      if (feet.some((w) => overlapDepth(slice(0.7), circlePoly(w, 0.35, 8)) > 0)) return { d: d - 0.5, who: 'walker' };
-      if (seePlayer && overlapDepth(slice(slow ? 0.25 : 0.6), player.body) > 0) return { d: d - 0.5, who: 'player' };
-      if (cars.some((o) => overlapDepth(slice(0.2), o.poly) > 0)) return { d: d - 0.5, who: 'car' };
+      // Un passant arrêté sur le côté attend que la voiture passe.
+      if (feet.some((w) => overlapDepth(slice(w.going ? 0.7 : 0.1), circlePoly(w, 0.35, 8)) > 0)) return { d: d - 0.5, who: 'walker' };
+      if (seePlayer && overlapDepth(slice(c.letting ? 1.4 : slow ? 0.25 : 0.6), player.body) > 0) return { d: d - 0.5, who: 'player' };
+      const car = cars.find((o) => overlapDepth(slice(0.2), o.poly) > 0);
+      if (car) return { d: d - 0.5, who: 'car', car };
     }
     return { d: Infinity, who: null };
+  }
+
+  /** Carrefour : une seule voiture s'engage, la première arrivée. Renvoie la distance où s'arrêter et à qui céder. */
+  private giveWay(c: TrafficCar, look: number): { d: number; car: TrafficCar } | null {
+    const lanes = trafficLanes(), nose = PARKED[c.kind].length / 2;
+    let best: { d: number; car: TrafficCar } | null = null;
+    // Qui attend depuis longtemps pour une autre raison laisse passer les autres.
+    const turn = (q: TrafficCar, e: number) => e + (q.wait > 3 ? 30 : 0);
+    for (const m of junctions()[c.lane]) {
+      const e = along(m.a - c.s - nose, lanes[c.lane].length);
+      if (e <= 0 || e > look || (best && best.d <= e)) continue;
+      for (const o of this.cars) {
+        if (o === c || o.lane !== m.other) continue;
+        const L = PARKED[o.kind].length, eo = along(m.oa - o.s - L / 2, lanes[o.lane].length);
+        if (eo > 16) continue;
+        // Déjà engagée : on attend qu'elle ait dégagé l'entrée. Sinon, la plus proche passe.
+        const first = eo <= 0 ? -eo - L < (m.same ? Math.min(3, m.ob - m.oa) : m.ob - m.oa)
+          : turn(o, eo) < turn(c, e) || (turn(o, eo) === turn(c, e) && this.cars.indexOf(o) < this.cars.indexOf(c));
+        if (first) { best = { d: e, car: o }; break; }
+      }
+    }
+    return best;
+  }
+
+  /** Place libre derrière la voiture, et la voiture qui la limite. */
+  private behind(c: TrafficCar, look: number, player: PlayerState): { d: number; car?: TrafficCar } {
+    const k = PARKED[c.kind];
+    for (let d = 0.5; d < look; d += 1) {
+      const p = this.pose(c, c.s - k.length / 2 - d), slice = rectPoly(p, p.theta, 1.1, k.width + 0.3);
+      if (overlapDepth(slice, player.body) > 0 || this.walkers.some((w) => dist(w, p) < 4 && overlapDepth(slice, circlePoly(w, 0.35, 8)) > 0)) return { d: d - 0.5 };
+      const car = this.cars.find((o) => o !== c && dist(o, p) < 6 && overlapDepth(slice, o.poly) > 0);
+      if (car) return { d: d - 0.5, car };
+    }
+    return { d: look };
+  }
+  /** Fait reculer une voiture, et celles qui la suivent si elles la serrent. */
+  private retreat(c: TrafficCar, player: PlayerState, ring: TrafficCar[], depth = 0): boolean {
+    const { d, car } = this.behind(c, 5, player);
+    if (d < 2 && !(car && depth < 5 && !ring.includes(car) && this.retreat(car, player, [...ring, car], depth + 1))) return false;
+    c.back = 3.5; c.hold = 3;
+    return true;
+  }
+  /** Des voitures qui s'attendent en rond : l'une d'elles recule pour laisser passer. */
+  private untangle(c: TrafficCar, player: PlayerState): void {
+    const ring = [c];
+    for (let q = c.by; q !== c; q = q.by) {
+      if (!q || q.wait < 2 || q.back > 0 || q.hold > 0 || ring.includes(q)) return;
+      ring.push(q);
+    }
+    const room = new Map(ring.map((q) => [q, this.behind(q, 5, player).d]));
+    for (const q of [...ring].sort((a, b) => room.get(b)! - room.get(a)!)) if (this.retreat(q, player, ring)) return;
   }
 
   private drive(c: TrafficCar, dt: number, player: PlayerState): void {
@@ -160,11 +257,23 @@ export class Life {
     // Ralentit dans les virages.
     const u = this.pose(c, c.s + 2).theta, w = this.pose(c, c.s + 7).theta, bend = Math.abs(Math.atan2(Math.sin(w - u), Math.cos(w - u))) / 5;
     let want = Math.min(c.cruise, bend > 0.01 ? Math.sqrt(1.7 / bend) : 99);
-    const { d, who } = this.ahead(c, 7 + c.speed * c.speed * 0.22 + (Math.abs(player.speed) < 2.2 ? 6 : 0), player);
+    if (!player.blink) c.letting = false;
+    else if (!c.letting && player.theta !== undefined && dist(c, player.centre) < 32) {
+      const u = dirOf(player.theta), w = dirOf(c.theta);
+      c.letting = dot(u, w) > 0.3 && dot(sub(player.centre, c), w) > 0 && dot(sub(player.centre, c), u) > 0;
+    }
+    const look = 7 + c.speed * c.speed * 0.22 + (c.letting ? 9 : Math.abs(player.speed) < 2.2 ? 6 : 0);
+    const { d, who, car } = this.ahead(c, look, player), give = this.giveWay(c, look);
     // Reste bien en retrait de quelqu'un qui se gare : il a besoin de reculer.
-    const gap = who === 'player' ? (Math.abs(player.speed) < 2.2 ? 7.5 : 3.5) : who === 'walker' ? 1.6 : 1.8;
+    const gap = who === 'player' ? (c.letting ? 9.5 : Math.abs(player.speed) < 2.2 ? 7.5 : 3.5) : who === 'walker' ? 1.6 : 1.8;
     if (who) want = Math.min(want, Math.sqrt(2 * 2.4 * Math.max(0, d - gap)));
     if (who === 'player' && player.gear === 'R' && d < 5.5) want = -1.4; // laisse la place en reculant
+    if (who === 'player' && c.letting && d < 8) want = -1.4; // clignotant : recule jusqu'à laisser deux longueurs
+    if (car && car.speed < -0.2 && d < 3) want = -1.4; // celle de devant recule : on suit
+    if (give) want = Math.min(want, Math.sqrt(2 * 2.4 * Math.max(0, give.d - 0.8)));
+    c.by = car && d < 2.5 ? car : give && give.d < 1.6 ? give.car : null;
+    if (c.back > 0) { c.back -= dt; want = -1.2; } else if (c.hold > 0) { c.hold -= dt; want = Math.min(want, 0); }
+    if (want < 0 && this.behind(c, 1.5, player).d < 1) want = 0;
     const rate = want < c.speed ? 5.5 : 1.7;
     c.speed += Math.max(-rate * dt, Math.min(rate * dt, want - c.speed));
     if (Math.abs(c.speed) < 0.02 && want === 0) c.speed = 0;
@@ -178,7 +287,14 @@ export class Life {
 
     // Embouteillage loin des yeux : on dégage.
     c.wait = Math.abs(c.speed) < 0.15 && who !== 'player' ? c.wait + dt : 0;
+    if (c.wait > 3.5 && c.by && c.back <= 0 && c.hold <= 0) this.untangle(c, player);
     if (c.wait > 7 && dist(c, player.centre) > 34) this.placeCar(c, player.centre, 50);
+  }
+
+  private turnBack(w: Walker): void {
+    const { c, t } = w.cross!;
+    w.cross = { c: { s: c.toS, to: w.track, toS: c.s, a: c.b, b: c.a, mid: c.mid }, t: Math.max(0.9, dist(c.a, c.b) - t) };
+    w.track = c.to;
   }
 
   private walk(w: Walker, dt: number, player: PlayerState): void {
@@ -203,10 +319,15 @@ export class Life {
     const facing = dot(sub(player.centre, from), sub(to, from)) > 0;
     if (facing && dist(player.centre, to) < 5 && overlapDepth(foot, player.body) > 0) {
       w.going = false; w.wait += dt;
-      if (w.wait > 1.5 && !w.cross) { w.dir = -w.dir as 1 | -1; w.wait = 0; }
+      if (w.wait > 1.5) { if (w.cross) this.turnBack(w); else w.dir = -w.dir as 1 | -1; w.wait = 0; }
       return;
     }
-    if (w.cross && this.cars.some((c) => dist(c, to) < 6 && overlapDepth(foot, c.poly) > 0 && dist(c, to) < dist(c, from))) { w.going = false; return; }
+    if (w.cross && this.cars.some((c) => dist(c, to) < 6 && overlapDepth(foot, c.poly) > 0 && dist(c, to) < dist(c, from))) {
+      // Chacun attendrait l'autre : le passant fait demi-tour et libère la voiture.
+      w.going = false; w.wait += dt;
+      if (w.wait > 1.2) { this.turnBack(w); w.wait = 0; }
+      return;
+    }
     w.going = true; w.wait = 0;
     w.x = to.x; w.z = to.z;
     if (dist(from, to) > 1e-5) {

@@ -19,6 +19,8 @@ import { C } from './palette.ts';
 export interface Frame {
   pose: Pose; steer: number; wheel: number; kmh: number; ds: number; gear: string; accel: number;
   braking: boolean; kerbs: boolean[]; aids: AidFlags; good: boolean;
+  /** Clignotant allumé à cet instant : -1 à gauche, 1 à droite. */
+  blink: number;
 }
 export type Mode = 'iso' | 'top' | 'menu' | 'cabin';
 
@@ -105,7 +107,7 @@ export class View {
     this.driver.head.renderOrder = 21; // par-dessus les roues vues en transparence
     this.car.seat.add(this.driver.group);
     this.aids = new Aids(spec);
-    this.cabin?.dispose(); this.cabin = new Cabin(spec); this.wasInside = false;
+    this.cabin?.dispose(); this.cabin = new Cabin(spec, { shell: this.car.paintMat, trim: this.trim }); this.car.cockpit.group.add(this.cabin.group); this.wasInside = false;
     this.scene.add(this.car.group, this.aids.group);
   }
   /** Personnage debout à côté de la voiture (menu). */
@@ -203,7 +205,7 @@ export class View {
     this.time += dt;
     const t = this.time;
     this.joy = Math.max(0, this.joy - dt * 0.35);
-    this.car.update(f.pose, f.steer, f.ds, { brake: f.braking, reverse: f.gear === 'R' }, f.kerbs, f.accel, dt);
+    this.car.update(f.pose, f.steer, f.ds, { brake: f.braking, reverse: f.gear === 'R', blink: f.blink }, f.kerbs, f.accel, dt);
     // Le conducteur regarde où il va : derrière en marche arrière, vers le virage sinon.
     const look = f.gear === 'R' ? 2.45 - clamp(f.steer, -0.4, 0.4) * 0.6 : clamp(f.steer * 0.9, -0.6, 0.6);
     this.head += (look - this.head) * Math.min(1, dt * 7);
@@ -226,8 +228,9 @@ export class View {
       this.haze.near = inside ? 45 : 1e6; this.haze.far = inside ? 125 : 2e6; this.scene.background = inside ? this.haze.color : new Color(C.sky);
       this.fresh = true;
     }
-    if (inside) { this.car.cockpit.set(f.wheel, f.kmh, f.gear); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
-    this.city.update(this.focus, inside ? 88 : 46 / Math.min(1, this.z), t, this.joy);
+    if (inside) { this.car.cockpit.set(f.wheel, f.kmh, f.gear, f.blink); this.car.cockpit.locate(f.pose, this.slotAt); this.cabin.update(dt, this.car.bodyGroup, this.size, this.insets); }
+    // Portée des ombres : le cadre du soleil vu en biais, et de la marge entre deux tris.
+    this.city.update(this.focus, inside ? 88 : 46 / Math.min(1, this.z), t, this.joy, this.sun.shadow.camera.right * 1.55 + 9);
   }
 
   private moveCamera(dt: number, pose: Pose): void {
@@ -268,8 +271,7 @@ export class View {
   }
   /** Prépare la vue conducteur sans bloquer la page. */
   async warm(): Promise<void> {
-    const r = this.renderer, all = Promise.all([r.compileAsync(this.scene, this.cabin.cam), this.cabin.warm(r)]);
-    await Promise.race([all, new Promise((ok) => setTimeout(ok, 5000))]);
+    await Promise.race([this.renderer.compileAsync(this.scene, this.cabin.cam), new Promise((ok) => setTimeout(ok, 5000))]);
   }
   private fresh = false;
   render(): void {
@@ -278,10 +280,9 @@ export class View {
     // Les ombres ne sont calculées qu'une fois par image, puis servent aussi aux rétros.
     r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     this.car.inside(false); this.car.seat.visible = false;
-    this.cabin.reflect(r, this.scene, this.car.bodyGroup, this.fresh); this.fresh = false;
+    this.cabin.reflect(r, this.scene, this.car.bodyGroup, this.fresh, this.quality > 0); this.fresh = false;
     this.car.inside(true);
     r.render(this.scene, this.cabin.cam);
-    this.cabin.draw(r, this.size, this.insets);
   }
 }
 

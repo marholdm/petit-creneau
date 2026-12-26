@@ -149,6 +149,9 @@ svg { display: block; width: 100%; height: 100%; }
 .hoop { fill: none; stroke: #0f0c38; stroke-width: 21; } .shine { fill: none; stroke: #6f69c9; stroke-width: 15; }
 .spoke { fill: #5a54b8; stroke: #0f0c38; stroke-width: 3; stroke-linejoin: round; } .hub { fill: #7d77d6; stroke: #0f0c38; stroke-width: 3; }
 .logo { fill: none; stroke: var(--lime); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .mark { fill: none; stroke: var(--lime); stroke-width: 15; }
+.blink { position: absolute; bottom: 40px; width: 46px; height: 40px; display: grid; place-items: center; border-radius: 13px; background: #3d388a; color: #a7a1dc; }
+.blink svg { width: 24px; height: 24px; } .blink.l { left: -6px; } .blink.r { right: -6px; } .blink.r svg { transform: scaleX(-1); }
+.blink.on { color: var(--mint); } .blink.lit { background: var(--mint); color: var(--ink); }
 .quicks { display: flex; gap: 7px; margin-top: 3px; }
 .quick { padding: 7px 13px 8px; border-radius: 12px; background: #3d388a; font-size: 15px; font-weight: 540; white-space: nowrap; }
 .quick:active { background: #56509f; }

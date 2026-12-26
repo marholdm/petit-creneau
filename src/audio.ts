@@ -28,6 +28,8 @@ class Sound {
   }
   click(): void { this.tone(520, 380, 0.05, 0.1, 'triangle'); }
   lever(): void { this.tone(190, 120, 0.07, 0.25, 'triangle'); }
+  /** Tic, puis tac, du clignotant. */
+  blink(on: boolean): void { this.tone(on ? 1150 : 850, on ? 900 : 650, 0.03, 0.05, 'triangle'); }
   lock(): void { this.tone(150, 90, 0.09, 0.2, 'sine'); }
   bump(): void { this.tone(210, 55, 0.28, 0.5, 'sine'); this.tone(420, 700, 0.22, 0.12, 'triangle', 0.03); }
   kerb(): void { this.tone(120, 60, 0.14, 0.4, 'triangle'); this.tone(95, 50, 0.12, 0.3, 'triangle', 0.09); }

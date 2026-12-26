@@ -1,7 +1,7 @@
 import type { Vehicle, Gear } from '../core/vehicle.ts';
 import { clamp, deg } from '../core/geometry.ts';
 import { sound } from '../audio.ts';
-import { h } from './dom.ts';
+import { h, icon } from './dom.ts';
 
 export interface Input {
   wheelTarget: number;
@@ -34,6 +34,7 @@ export class Dash {
   enabled = false;
   onKey: (k: string) => void = () => {};
   onGear: (g: Gear) => void = () => {};
+  onBlink: (side: -1 | 1) => void = () => {};
 
   private rim!: SVGGElement;
   private fill!: SVGPathElement;
@@ -44,6 +45,7 @@ export class Dash {
   private knob!: HTMLElement;
   private gears = new Map<Gear, HTMLButtonElement>();
   private quick: Record<'left' | 'centre' | 'right', HTMLButtonElement>;
+  private blinkers: [HTMLButtonElement, HTMLButtonElement];
   private gas: HTMLButtonElement;
   private brakePedal: HTMLButtonElement;
   private keys = new Set<string>();
@@ -61,10 +63,12 @@ export class Dash {
       h('button', { class: `quick ${k}`, type: 'button', 'aria-label': aria, onclick: () => { if (!this.enabled) return; sound.click(); this.input.wheelTarget = f * this.max; } }, text);
     this.quick = { left: quick('left', 'À fond', 'Volant à fond à gauche', -1), centre: quick('centre', 'Droit', 'Volant droit', 0), right: quick('right', 'À fond', 'Volant à fond à droite', 1) };
     this.wheelEl = this.buildWheel();
+    const blinker = (side: -1 | 1, name: string) => h('button', { type: 'button', class: `blink ${side < 0 ? 'l' : 'r'}`, 'aria-label': name, title: `${name} (touche ${side < 0 ? 1 : 2})`, 'aria-pressed': 'false', html: icon.blink, onclick: () => { if (this.enabled) this.onBlink(side); } });
+    this.blinkers = [blinker(-1, 'Clignotant gauche'), blinker(1, 'Clignotant droit')];
     this.gas = this.pedal('gas', 'Avance', 'Accélérateur');
     this.brakePedal = this.pedal('brake', 'Frein', 'Frein');
     this.el = h('div', { class: 'dash' },
-      h('div', { class: 'steer' }, this.wheelEl, h('div', { class: 'quicks' }, this.quick.left, this.quick.centre, this.quick.right)),
+      h('div', { class: 'steer' }, this.wheelEl, ...this.blinkers, h('div', { class: 'quicks' }, this.quick.left, this.quick.centre, this.quick.right)),
       h('div', { class: 'read' }, this.label, this.angle, this.speed),
       this.buildLever(),
       h('div', { class: 'pedals' }, this.brakePedal, this.gas),
@@ -149,6 +153,9 @@ export class Dash {
       return;
     }
     if (!down || e.repeat) return;
+    // Repérées par leur place : en AZERTY, la touche 1 donne « & » et la 2 « é ».
+    const side = e.code === 'Digit1' || e.code === 'Numpad1' ? -1 : e.code === 'Digit2' || e.code === 'Numpad2' ? 1 : 0;
+    if (side) { e.preventDefault(); this.onBlink(side); return; }
     if (raw === 'c') this.input.wheelTarget = 0;
     else if (raw === 'p' || raw === 'r' || raw === 'n') this.shift(raw.toUpperCase() as Gear);
     else this.onKey(raw);
@@ -193,6 +200,11 @@ export class Dash {
   /** Tête : -1 vers la gauche, 1 vers la droite. */
   get look(): number { return +this.keys.has('lookR') - +this.keys.has('lookL'); }
   get pushing(): boolean { return this.held.gas || this.keys.has('up') || this.keys.has('down'); }
+
+  /** side : clignotant mis ; lit : allumé à cet instant. */
+  paintBlink(side: number, lit: boolean): void {
+    this.blinkers.forEach((b, i) => { const on = side === (i ? 1 : -1); b.classList.toggle('lit', on && lit); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  }
 
   paint(car: Vehicle, glow: Glow, drive: { throttle: number; brake: number }): void {
     const f = car.wheelDeg / this.max;

@@ -39,6 +39,8 @@ export class App {
   private toastAt = 0;
   private finishing = 0;
   private warnAt = 0;
+  private blinkFor = 0; // secondes depuis que le clignotant est mis
+  private blinkLit = false;
   // Éléments du HUD mis à jour en jeu.
   private title = h('div', { class: 'title' });
   private stats = h('div', { class: 'stats' });
@@ -66,6 +68,7 @@ export class App {
     ui.append(this.hud, this.layer, this.toastEl, this.curtain);
     this.dash.onKey = (k) => this.key(k);
     this.dash.onGear = (g) => { if (g === 'P') this.parkPressed(); };
+    this.dash.onBlink = (side) => { this.session.signal(side); this.blinkFor = 0; this.blinkLit = false; };
     this.bindCamera(canvas);
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('pointerdown', () => sound.wake(), { capture: true });
@@ -209,7 +212,7 @@ export class App {
     this.title.replaceChildren(h('b', {}, name), h('small', {}, sub));
     this.bubble.replaceChildren();
     if (goal.kind === 'level') this.speak(goal.def.hint, null, null);
-    else if (goal.kind === 'free') this.speak('Cherche une place libre et gare-toi. Passe en P quand tu es dedans, je te dirai ce que ça vaut.', null, null);
+    else if (goal.kind === 'free') this.speak('Cherche une place libre, mets ton clignotant et gare-toi : derrière, on te laissera la place. Passe en P quand tu es dedans, je te dirai ce que ça vaut.', null, null);
     else this.coachSay();
     this.syncButtons();
     this.layout();
@@ -318,7 +321,7 @@ export class App {
     return h('div', { class: 'hud' },
       h('div', { class: 'bar' }, round('', 'Quitter', icon.back, () => this.quit()), this.title, h('div', { class: 'tools' }, round('', 'Recommencer', icon.restart, () => this.restart()), this.btnView, round('rot', 'Tourner la caméra', icon.turn, () => this.rotate()), this.btnAids, this.btnSound, this.btnMusic)),
       this.bubble, this.radarF, this.radarR, this.dash.el,
-      h('div', { class: 'keys', 'aria-hidden': 'true' }, ...[['← →', 'volant'], ['↑ ↓', 'avancer, reculer'], ['Espace', 'frein'], ['C', 'volant droit'], ['P', 'parking'], ['V', 'changer de vue']].flatMap(([k, t]) => [h('kbd', {}, k), h('span', {}, t)])),
+      h('div', { class: 'keys', 'aria-hidden': 'true' }, ...[['← →', 'volant'], ['↑ ↓', 'avancer, reculer'], ['Espace', 'frein'], ['C', 'volant droit'], ['1 2', 'clignotants'], ['P', 'parking'], ['V', 'changer de vue']].flatMap(([k, t]) => [h('kbd', {}, k), h('span', {}, t)])),
     );
   }
   private quit(): void { delete this.ui.dataset.demo; const k = this.session.goal.kind; if (k === 'level') this.levels(); else if (k === 'lesson') this.lessons(); else this.home(); }
@@ -394,7 +397,7 @@ export class App {
     c.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId); if (!p || this.screen !== 'play') return;
       const dx = e.clientX - p.x; p.x = e.clientX; p.y = e.clientY;
-      if (pts.size === 1 && this.view.mode === 'cabin') this.view.cabin.look = clamp(this.view.cabin.look + dx * 0.0075, -2.75, 2.75);
+      if (pts.size === 1 && this.view.mode === 'cabin') this.view.cabin.look = clamp(this.view.cabin.look - dx * 0.0075, -2.75, 2.75);
       else if (pts.size === 1) { this.spin -= dx * 0.0055; this.aim(); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (gap) this.view.zoom = clamp(this.view.zoom * (d / gap), 0.45, 2.2); gap = d; }
     });
@@ -458,10 +461,20 @@ export class App {
     const step = s.coach?.step ?? null, aids = { ...st.aids };
     if (s.goal.kind === 'lesson') { aids.path = aids.traces = true; if (s.goal.lesson.pivot) aids.pivot = true; }
     if (this.screen === 'home' || this.screen === 'settings') aids.path = aids.traces = aids.pivot = false;
-    const f: Frame = { pose: s.car.pose, steer: s.car.steer, wheel: s.car.wheelDeg, kmh: s.car.speed * 3.6, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside };
+    const f: Frame = { pose: s.car.pose, steer: s.car.steer, wheel: s.car.wheelDeg, kmh: s.car.speed * 3.6, ds: s.ds, gear: s.car.gear, accel: s.accel, braking, kerbs: s.car.onKerb, aids, good: !!s.report?.inside, blink: 0 };
     s.ds = 0;
+    this.blink(dt); f.blink = this.blinkLit ? s.blink : 0;
     this.view.update(dt, f);
     if (this.screen === 'play') this.dash.paint(s.car, this.glow(step), this.dash.input);
+  }
+
+  /** Bat la mesure du clignotant, environ 85 fois par minute. */
+  private blink(dt: number): void {
+    const s = this.session, lit = this.screen === 'play' && s.blink !== 0 && this.blinkFor % 0.7 < 0.35;
+    this.blinkFor = s.blink ? this.blinkFor + dt : 0;
+    if (lit !== this.blinkLit && this.screen === 'play') sound.blink(lit);
+    this.blinkLit = lit;
+    this.dash.paintBlink(s.blink, lit);
   }
 
   private simulate(dt: number): boolean {
@@ -527,7 +540,7 @@ export class App {
       el.textContent = d < 0.995 ? `${Math.max(0, Math.round(d * 100))} cm` : `${d.toFixed(1).replace('.', ',')} m`;
       el.dataset.level = d < 0.25 ? '3' : d < 0.6 ? '2' : '1';
       const i = this.view.insets, mid = i.left + (innerWidth - i.left - i.right) / 2;
-      const p = this.view.mode === 'cabin' ? { x: mid, y: k > 0 ? innerHeight - i.bottom - 60 : i.top + Math.min(330, (innerWidth - i.left - i.right) * 0.4) / 3.1 + 26 } : this.view.project({ x: c.x + u.x * k, z: c.z + u.z * k }, 0.4);
+      const p = this.view.mode === 'cabin' ? { x: mid, y: k > 0 ? innerHeight - i.bottom - 60 : i.top + 30 } : this.view.project({ x: c.x + u.x * k, z: c.z + u.z * k }, 0.4);
       el.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px) translate(-50%, -50%)`;
     };
     put(this.radarF, s.radar.front, 2.25); put(this.radarR, s.radar.rear, -2.25);

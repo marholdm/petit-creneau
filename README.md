@@ -28,8 +28,9 @@ Le site est sur Vercel, relié à GitHub : chaque push sur `main` déploie https
 | Volant | `←` `→` (ou `Q` `D`, `A` `D` en QWERTY), `Maj` + flèche pour aller à fond, `C` pour le remettre droit | Tourner le volant, ou les boutons « À fond » et « Droit » |
 | Avancer, reculer | `↑` `↓` (ou `Z` `S`, `W` `S` en QWERTY) : le levier suit | Levier P/R/N/D, puis la pédale verte |
 | Frein | `Espace` | Pédale de frein |
+| Clignotants | `1` à gauche, `2` à droite (même place en AZERTY et en QWERTY) ; la voiture de derrière laisse la place de manœuvrer | Flèches de part et d'autre du volant |
 | Valider | `P` | Levier sur P |
-| Vue | `V` isométrique, dessus ou conducteur (avec rétros), `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
+| Vue | `V` isométrique, dessus ou conducteur (avec rétros et GPS), `T` tourner la caméra, molette pour zoomer | Glisser pour tourner, pincer pour zoomer |
 | Tête, vue conducteur | `A` `E` (`Q` `E` en QWERTY), elle reste où on la laisse ; `T` pour derrière ou devant | Glisser, bouton flèche pour derrière ou devant |
 | Aides au sol | `G` | Bouton en haut à droite |
 | Musique | `M` | Bouton note, à l'accueil et en jeu |
@@ -67,7 +68,7 @@ Les places suivent les dimensions usuelles de la norme NF P91-100 (2,30 m sur 5 
 - `src/city` : plan de la ville (`plan.ts`, en mètres) et tout ce qui en découle, trottoirs, maisons, arbres (`layout.ts`).
 - `src/game` : niveaux, leçons, monitrice, démos, déroulé d'une partie.
 - `src/game/life.ts` : voitures qui roulent et passants. Ils suivent des circuits (`LOOPS` et `ZEBRAS` dans `plan.ts`), restent autour du joueur et le laissent toujours manœuvrer. En leçon et en démo, la rue reste calme.
-- `src/render` : Three.js. `cutaway.ts` coupe les maisons qui cachent la rue, façon maison de poupée.
+- `src/render` : Three.js. `cutaway.ts` coupe les maisons qui cachent la rue, façon maison de poupée. `cabin.ts` : caméra au volant et rétros, fixés à la voiture et calculés seulement quand ils sont dans le champ. `gps.ts` : plan de bord, tiré du vrai plan de la ville.
 - `src/ui` : tableau de bord et styles.
 
 **Ajouter un niveau** : une ligne dans `src/game/levels.ts`, puis `npm run demos`. Le script cherche une manœuvre qui passe sans rien toucher, l'enregistre dans `src/game/demos.json` (elle sert de démo et fixe l'objectif de coups), et échoue si le niveau est infaisable.

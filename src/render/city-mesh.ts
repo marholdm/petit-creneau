@@ -17,6 +17,19 @@ const SHOPS = ['Boulangerie', 'Fromages', 'Librairie', 'Café', 'Fleurs', 'Aligo
 
 const CAR_COLORS = CARS.map((c) => new Color(c));
 
+/**
+ * Les instances sont rangées de la plus proche à la plus lointaine : la passe d'ombre s'arrête
+ * aux premières, celles dont l'ombre peut se voir.
+ */
+const shaded = new WeakMap<InstancedMesh, number>();
+function nearShade(q: InstancedMesh): void {
+  let all = 0;
+  q.onBeforeShadow = () => { all = q.count; q.count = Math.min(all, shaded.get(q) ?? all); };
+  q.onAfterShadow = () => { q.count = all; };
+}
+/** Au-delà (m), les passants sont dessinés avec moins de détails. */
+const FINE = 22;
+
 /** Instances visibles seulement autour de la caméra : léger même sur téléphone. */
 export class Field {
   readonly mesh: InstancedMesh;
@@ -28,13 +41,16 @@ export class Field {
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.castShadow = shadow; this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
+    this.mesh.count = 0; nearShade(this.mesh);
     if (items.some((i) => i.color)) this.mesh.setColorAt(0, new Color('#fff'));
   }
-  update(f: V2, radius: number): void {
+  update(f: V2, radius: number, shade: number): void {
     this.near = [];
     const cap = this.mesh.instanceMatrix.count;
     this.items.forEach((it, i) => { if (Math.abs(it.x - f.x) < radius && Math.abs(it.z - f.z) < radius && this.near.length < cap) this.near.push(i); });
+    const far = (i: number) => dist(this.items[i], f);
+    this.near.sort((a, b) => far(a) - far(b));
+    const n = this.near.findIndex((i) => far(i) > shade); shaded.set(this.mesh, n < 0 ? this.near.length : n);
     this.near.forEach((i, k) => { this.mesh.setMatrixAt(k, this.items[i].m); const c = this.items[i].color; if (c) this.mesh.setColorAt(k, c); });
     this.mesh.count = this.near.length;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -226,6 +242,7 @@ export class CityMesh {
   private fields: Field[] = [];
   private carFields: Field[] = [];
   private walkers: InstancedMesh[] = [];
+  private farWalkers: InstancedMesh[] = [];
   private traffic = new Map<ParkedId, [InstancedMesh, InstancedMesh]>();
   private drivers: InstancedMesh[] = [];
   /** Passants et voitures à dessiner. */
@@ -299,9 +316,9 @@ export class CityMesh {
 
     // Passants.
     const crowd = (g: BufferGeometry, m: Material, cap: number): InstancedMesh => {
-      const q = new InstancedMesh(g, m, cap); q.instanceMatrix.setUsage(DynamicDrawUsage); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.count = 0; this.group.add(q); return q;
+      const q = new InstancedMesh(g, m, cap); q.instanceMatrix.setUsage(DynamicDrawUsage); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.count = 0; nearShade(q); this.group.add(q); return q;
     };
-    for (const a of ANIMALS) { this.walkers.push(crowd(fullGeometry(a.id, 0.6), flatMat, 20)); this.drivers.push(crowd(headGeometry(a.id, 0.6), flatMat, 24)); }
+    for (const a of ANIMALS) { this.walkers.push(crowd(fullGeometry(a.id, 0.6), flatMat, 20)); this.farWalkers.push(crowd(fullGeometry(a.id, 0.3), flatMat, 20)); this.drivers.push(crowd(headGeometry(a.id, 0.6), flatMat, 24)); }
     for (const id of Object.keys(PARKED) as ParkedId[]) {
       const g = this.geo(id), body = crowd(g.paint, mats.body, 24);
       body.setColorAt(0, new Color('#fff'));
@@ -353,36 +370,35 @@ export class CityMesh {
 
   /** Force le tri des éléments visibles à la prochaine image. */
   refresh(): void { this.lastFocus = v(1e9, 0); }
-  update(focus: V2, radius: number, t: number, joy: number): void {
+  update(focus: V2, radius: number, t: number, joy: number, shade: number): void {
     if (dist(focus, this.lastFocus) > 4) {
       this.lastFocus = { ...focus };
-      for (const f of [...this.fields, ...this.carFields]) f.update(focus, radius);
+      for (const f of [...this.fields, ...this.carFields]) f.update(focus, radius, shade);
     }
-    this.drawLife(focus, radius, t, joy);
+    this.drawLife(focus, radius, t, joy, shade);
     for (const w of this.water) { w.position.x = Math.sin(t * 0.35) * 0.9; w.position.z = Math.cos(t * 0.3) * 0.5; }
   }
 
-  private drawLife(f: V2, radius: number, t: number, joy: number): void {
+  private drawLife(f: V2, radius: number, t: number, joy: number, shade: number): void {
     const near = (p: V2) => Math.abs(p.x - f.x) < radius && Math.abs(p.z - f.z) < radius;
     const m = new Matrix4(), tilt = new Matrix4();
-    const all = [...this.walkers, ...this.drivers, ...[...this.traffic.values()].flat()];
-    for (const q of all) q.count = 0;
-    const push = (q: InstancedMesh, mat: Matrix4, color?: Color) => { if (q.count >= q.instanceMatrix.count) return; q.setMatrixAt(q.count, mat); if (color) q.setColorAt(q.count, color); q.count++; };
-    for (const w of this.life?.walkers ?? []) {
-      if (!near(w)) continue;
+    const all = [...this.walkers, ...this.farWalkers, ...this.drivers, ...[...this.traffic.values()].flat()];
+    for (const q of all) { q.count = 0; shaded.set(q, 0); }
+    const sorted = <T extends V2>(list: T[]) => list.filter(near).map((o) => ({ o, d: dist(o, f) })).sort((a, b) => a.d - b.d);
+    const push = (q: InstancedMesh, mat: Matrix4, d: number, color?: Color) => { if (q.count >= q.instanceMatrix.count) return; q.setMatrixAt(q.count, mat); if (color) q.setColorAt(q.count, color); q.count++; if (d <= shade) shaded.set(q, q.count); };
+    for (const { o: w, d } of sorted(this.life?.walkers ?? [])) {
       // Démarche de peluche : on se dandine en marchant, on respire à l'arrêt, on saute de joie.
       const y = joy > 0 ? Math.abs(Math.sin(t * 9 + w.phase)) * 0.45 * joy : w.going ? Math.abs(Math.sin(w.phase)) * 0.07 : 0;
       m.copy(compose(w.x, (w.cross && w.cross.t > 1.4 && w.cross.t < 7 ? 0.01 : 0.13) + y, w.z, -w.theta, w.size));
       if (w.going) m.multiply(tilt.makeRotationX(Math.sin(w.phase) * 0.11));
-      push(this.walkers[w.animal], m);
+      push((d > FINE ? this.farWalkers : this.walkers)[w.animal], m, d);
     }
-    for (const c of this.life?.cars ?? []) {
-      if (!near(c)) continue;
+    for (const { o: c, d } of sorted(this.life?.cars ?? [])) {
       m.copy(compose(c.x, 0, c.z, -c.theta));
       const [body, trim] = this.traffic.get(c.kind)!;
-      push(body, m, CAR_COLORS[c.color % CAR_COLORS.length]); push(trim, m);
+      push(body, m, d, CAR_COLORS[c.color % CAR_COLORS.length]); push(trim, m, d);
       m.multiply(tilt.makeTranslation(c.kind === 'van' ? 1.15 : -0.05, PARKED[c.kind].height - (c.kind === 'van' ? 0.12 : 0.06), -0.2));
-      push(this.drivers[c.animal], m);
+      push(this.drivers[c.animal], m, d);
     }
     for (const q of all) { q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
   }
